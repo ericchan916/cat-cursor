@@ -94,7 +94,11 @@ static class Effects
                 break;
             }
         }
-        if (!bones) return;
+        if (bones) DrawBones(g,f);
+    }
+
+    internal static void DrawBones(Graphics g, RigFrame f)
+    {
         var cols = new[] { "E8536B", "4FB3E0", "E8536B", "4FB3E0", "9A6BE8", "E5B437", "62D08C", "62D08C" };
         for (int i = 0; i < f.bones.Count; i++)
         {
@@ -131,12 +135,12 @@ static class Effects
         }
     }
     static void Shape(Graphics g, GraphicsPath p, Color c, Color halo) { using (var q = Round(halo, 2.4f)) g.DrawPath(q, p); using (var b = new SolidBrush(c)) g.FillPath(b, p); }
-    static void Heart(Graphics g, float x, float y, float r, Color c, Color halo)
+    internal static void Heart(Graphics g, float x, float y, float r, Color c, Color halo)
     {
         PointF Q(float a, float b) => new PointF(x + a * r, y + b * r);
         using (var p = new GraphicsPath()) { p.AddBezier(Q(0, -0.9f), Q(-1.5f, 0.1f), Q(-0.8f, 1.25f), Q(0, 0.5f)); p.AddBezier(Q(0, 0.5f), Q(0.8f, 1.25f), Q(1.5f, 0.1f), Q(0, -0.9f)); p.CloseFigure(); Shape(g, p, c, halo); }
     }
-    static void Star(Graphics g, float x, float y, float r, Color c, Color halo)
+    internal static void Star(Graphics g, float x, float y, float r, Color c, Color halo)
     {
         using (var p = new GraphicsPath())
         {

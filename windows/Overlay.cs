@@ -55,7 +55,40 @@ sealed class Overlay
     readonly Model model; Thread thread; volatile bool stop;
     readonly ConcurrentQueue<Action> todo = new ConcurrentQueue<Action>();
     public Follower follower; public Yarn yarn;
-    public volatile bool HasYarn;
+    public volatile bool HasYarn, TrayOpen;
+    readonly BondMotion motion = new BondMotion();
+    SpeechBubble bubble;
+    string activeStyle;
+    Reaction? waiting;
+    double expires, settle;
+    int waitingLevel;
+    static readonly uint ourProcess = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+
+    void React(Reaction cue, int level, string text)
+    {
+        var id = model.Current.id;
+        todo.Enqueue(() =>
+        {
+            if (id != model.Current.id || !model.set.enabled) return;
+            // The wheel, a drag or a shake can earn the last point. Keep its original
+            // feedback intact, then celebrate as soon as the gesture settles.
+            if (cue == Reaction.Wave || cue == Reaction.Jump || cue == Reaction.Spin)
+            {
+                waiting = cue; waitingLevel = level; expires = 12; settle = 0;
+                return;
+            }
+            motion.Play(cue, level);
+            bubble.Say(text, cue);
+        });
+    }
+    // Only test window ownership. No keys, window titles or click positions are stored.
+    static bool OverControl(Native.POINT at, IntPtr cat)
+    {
+        var h = Native.WindowFromPoint(at);
+        if (h == IntPtr.Zero || h == cat) return false;
+        Native.GetWindowThreadProcessId(h, out var pid);
+        return pid == ourProcess;
+    }
     /// Self-test only: replaces the real mouse, and sees every finished frame.
     public Func<double, MouseSample?> script; public Func<Hearing> hearing = Reach.Now; public Action<double, Surface, Follower> watch; public Action done;
     public Exception failed;
@@ -68,16 +101,39 @@ sealed class Overlay
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
     }
     public void Stop() { if (thread == null) return; stop = true; if (Thread.CurrentThread != thread) thread.Join(3000); thread = null; HasYarn = false; SystemPointer.Restore(); }
-    public void ToggleYarn() => todo.Enqueue(() => { if (yarn.Present) yarn.Remove(); else yarn.Toss(); });
+    public void ToggleYarn()
+    {
+        if (!model.set.enabled || thread == null) return;
+        todo.Enqueue(() => { if (yarn.Present) yarn.Remove(); else { yarn.Toss(); model.bond.Yarn(); } });
+    }
 
     static bool Down(int key) => (Native.GetAsyncKeyState(key) & 0x8000) != 0;
 
     void Loop()
     {
         Native.timeBeginPeriod(1);
+        bubble = new SpeechBubble(); waiting = null;
+        motion.Reset();
+        model.bond.Reacted += React;
+        try { RunFrames(); }
+        finally
+        {
+            model.bond.Reacted -= React;
+            bubble.Dispose(); bubble = null;
+            yarn?.Remove();
+            while (todo.TryDequeue(out _)) { }
+            Native.timeEndPeriod(1);
+        }
+    }
+
+    void RunFrames()
+    {
         using (var win = new Layer(false)) using (var ears = new Ears())
         {
-            yarn = new Yarn(); follower = new Follower();
+            yarn = new Yarn { Thrown = model.bond.Yarn }; follower = new Follower();
+            activeStyle = model.Current.id;
+            double quietKeys = 1, menuDelay = 0;
+            bool lastTray = false;
             Native.GetCursorPos(out var at); double S = Native.Scale(at), before = 0, slow = 1, raise = 0, fade = 1, scripted = 0;
             follower.jump(new P2(at.x / S + 60, -at.y / S + 30)); win.Canvas(8, 8).Clear(); win.Present(at.x, at.y, 0); win.Show(true);
             float? volume = SystemVolume.Read(), said = null; bool busy = false, menu = false, typing = false, away = false, swapped = false, deaf = false; uint lastInput = 0; string pointer = "";
@@ -85,6 +141,11 @@ sealed class Overlay
             while (!stop)
             {
                 while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, 1)) { Native.TranslateMessage(ref msg); Native.DispatchMessage(ref msg); }
+                if (activeStyle != model.Current.id)
+                {
+                    activeStyle = model.Current.id;
+                    motion.Reset(); bubble.Hide(); waiting = null;
+                }
                 while (todo.TryDequeue(out var job)) job();
                 double now = clock.Elapsed.TotalSeconds, dt = Math.Max(0.001, Math.Min(0.05, now - before)); before = now; slow += dt; raise += dt;
                 if (Native.GetCursorPos(out var spot)) at = spot;       // refused on the permission screen: stay where we were
@@ -117,7 +178,38 @@ sealed class Overlay
 
                 double k = model.set.size / 100; follower.size = k; follower.allowSleep = model.set.naps; follower.toy = Toys.Read(model.set.toy);
                 var was = follower.pos; follower.step(dt, m);
-                if (script == null && follower.cue is Act cue) model.Sound(cue);
+                if (script == null)
+                {
+                    if (follower.cue is Act cue) model.Sound(cue);
+                    quietKeys = typed && !deaf ? 0 : quietKeys + dt;
+                    if (TrayOpen || lastTray) menuDelay = 0.18;
+                    lastTray = TrayOpen;
+                    menuDelay -= dt;
+                    bool interacting = m.left || m.right || m.other || m.leftClicks + m.rightClicks + m.otherClicks != 0 || m.scroll != 0 || follower.cue == Act.purr;
+                    bool ignore = away || menuDelay > 0 || yarn.Grabbed || (interacting && OverControl(at, win.Handle));
+                    bool safe = !ignore && !interacting && !menu && !deaf && !busy && !typing && quietKeys > 1.2 &&
+                                follower.idle > 0.4 && !motion.Active && !bubble.Visible;
+                    double idleSeconds = unchecked((uint)Environment.TickCount - li.time) * 0.001;
+                    model.bond.Sample(m, follower.cue, follower.anim.act, ignore, dt, idleSeconds, safe);
+                    if (away || typing || m.left && follower.anim.act == Act.drag || m.scroll != 0 || m.volume.HasValue)
+                    {
+                        if (motion.Active) motion.Interrupt();
+                        bubble.Hide();
+                    }
+                    if (waiting.HasValue)
+                    {
+                        bool held = m.left || m.right || m.other || typing || away || m.scroll != 0 || m.volume.HasValue ||
+                                    follower.anim.act == Act.roll || follower.anim.act == Act.purr || follower.anim.act == Act.fall;
+                        settle = held ? 0 : settle + dt;
+                        expires -= dt;
+                        if (expires <= 0) waiting = null;
+                        else if (settle >= 0.075)
+                        {
+                            motion.Play(waiting.Value, waitingLevel); waiting = null; bubble.Hide();
+                        }
+                    }
+                    motion.Step(dt);
+                }
                 if (follower.idle < 0.05 || deaf || follower.calm > 30 && follower.anim.act == Act.play) typing = false;     // long over: come back and play
 
                 // The arrow becomes the dot. Asked again now and then, because Windows reloads its pointers when the theme changes.
@@ -130,20 +222,21 @@ sealed class Overlay
                 int left = (int)Math.Floor(x0), bottom = (int)Math.Ceiling(y0), w = (int)Math.Ceiling(Rig.CanvasW * z) + 1, h = (int)Math.Ceiling(Rig.CanvasH * z) + 1;
                 if (fade > 0.01 || script != null)
                 {
-                    var c = win.Canvas(w, h); Still.Live(c, follower.anim, model.Current, (float)z, (float)((left - x0) / z), (float)((y0 - bottom) / z));
+                    var c = win.Canvas(w, h); Still.Live(c, follower.anim, model.Current, (float)z, (float)((left - x0) / z), (float)((y0 - bottom) / z), motion: motion);
                     win.Present(left, bottom - h, fade * model.set.opacity); watch?.Invoke(scripted, c, follower);
                 }
                 else win.Present(left, bottom - h, 0);
+                if (bubble.Visible)
+                    bubble.Update(dt, S, z, follower.pos, fade);
                 yarn.Step(dt, at, m.left, S); HasYarn = yarn.Present;
 
                 // Napping costs next to nothing: drop the frame rate when little is happening.
-                bool quiet = follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play;
+                bool quiet = !motion.Active && !bubble.Visible && follower.idle > 1.5 && M.hypot(follower.pos.x - was.x, follower.pos.y - was.y) < 0.05 && !yarn.Moving && follower.anim.act != Act.play;
                 if (script != null) Thread.Sleep(8);
-                else if (follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
+                else if (quiet && follower.anim.act == Act.sleep && follower.idle > 45 || fade < 0.01) Thread.Sleep(55);
                 else if (quiet) Thread.Sleep(26);
                 else if (Native.DwmFlush() != 0) Thread.Sleep(15);
             }
-            yarn.Remove();
         }
     }
 }
@@ -158,6 +251,8 @@ sealed class Yarn
     }
     Ball win; double x, y, vx, vy, spin, lx, ly, S = 1; bool grabbed, gone, red;
     const double R = 17;
+    public Action Thrown;
+    public bool Grabbed => grabbed;
     public bool Present => win != null;
     public bool Moving => win != null && (grabbed || M.hypot(vx, vy) > 3);
 
@@ -178,7 +273,7 @@ sealed class Yarn
         if (grabbed)
         {
             if (held) { vx += (px - vx) * 0.35; vy += (py - vy) * 0.35; spin += (p.x - x) / r; x = p.x; y = p.y; }
-            else { grabbed = false; double s = M.hypot(vx, vy), top = 1600 * S; if (s > top) { vx *= top / s; vy *= top / s; } }
+            else { grabbed = false; double s = M.hypot(vx, vy), top = 1600 * S; if (s > 280 * S) Thrown?.Invoke(); if (s > top) { vx *= top / s; vy *= top / s; } }
         }
         else
         {

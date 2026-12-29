@@ -22,7 +22,7 @@ using TextBox = System.Windows.Controls.TextBox;
 using Skin = global::Style;
 
 /// The window where you pick, change and make characters.
-sealed class Studio : Window
+sealed partial class Studio : Window
 {
     Brush Gold => Toy.B(Toy.Accent(model)); Brush Page => Toy.B(Toy.Page(model)); Brush Card => Toy.B(Toy.Card(model)); Brush Soft => Toy.B(Toy.Soft(model)); Brush Dark => Toy.B("111111"); Brush Ink => Toy.B(Toy.Ink(model));
     static Brush B(string hex) { var c = Skin.Rgb(hex); var b = new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B)); b.Freeze(); return b; }
@@ -65,8 +65,11 @@ sealed class Studio : Window
 
     public Studio(Model m, int firstTab = 0)
     {
-        model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor"; Width = 1010; Height = 780; MinWidth = 910; MinHeight = 700; Background = Page; FontSize = 13; UseLayoutRounding = true;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen; MaxHeight = SystemParameters.WorkArea.Height; MaxWidth = Math.Max(1010, SystemParameters.WorkArea.Width);
+        model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor Affinity"; Background = Page; FontSize = 13; UseLayoutRounding = true;
+        var area = SystemParameters.WorkArea;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Width = Math.Min(1010, area.Width); Height = Math.Min(780, area.Height);
+        MinWidth = Math.Min(910, area.Width); MinHeight = Math.Min(700, area.Height);
 
         power = new PlaySwitch(model, "", true) { VerticalAlignment = VerticalAlignment.Center }; power.Words.FontSize = 13; AutomationProperties.SetName(power, "Cat cursor");
         power.Click += (o, e) => model.Toggle(power.IsChecked == true);
@@ -82,18 +85,24 @@ sealed class Studio : Window
         head.Children.Add(new TextBlock { Text = "Cat Cursor", FontSize = 17, FontWeight = FontWeights.Bold, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
 
         // The big preview
-        var view = new Canvas { Width = 436, Height = 326, ClipToBounds = true, Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.SizeWE, HorizontalAlignment = HorizontalAlignment.Center };
-        var floor = new Ellipse { Width = 300, Height = 126, Fill = new SolidColorBrush(Color.FromArgb(14, 0, 0, 0)) }; Canvas.SetLeft(floor, 68); Canvas.SetTop(floor, 174); view.Children.Add(floor);
-        stage.Width = 436; stage.Height = 400; Canvas.SetTop(stage, -57); view.Children.Add(stage);
-        double grab = 0; view.MouseLeftButtonDown += (o, e) => { grab = e.GetPosition(view).X; view.CaptureMouse(); }; view.MouseLeftButtonUp += (o, e) => view.ReleaseMouseCapture();
-        view.MouseMove += (o, e) => { if (!view.IsMouseCaptured) return; double x = e.GetPosition(view).X; anim.heading = M.wrapAngle(anim.heading + (float)(x - grab) * 0.014f); grab = x; };
+        // Fit the entire rig, including raised ears and celebrations, above the rows of actions.
+        var view = new Canvas { Width = 436, Height = 400, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        var floor = new Ellipse { Width = 300, Height = 126, Fill = new SolidColorBrush(Color.FromArgb(14, 0, 0, 0)) }; Canvas.SetLeft(floor, 68); Canvas.SetTop(floor, 231); view.Children.Add(floor);
+        stage.Width = 436; stage.Height = 400; view.Children.Add(stage);
+        WatchPortrait(view);
         bone = Pill("stage.bones", () => { bones = !bones; Colours(); });
         var corner = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
         turn = new TextBlock { FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }; words.Add(() => turn.Text = L("stage.turn")); corner.Children.Add(turn); corner.Children.Add(bone);
-        var top = new Grid { Height = 326 }; top.Children.Add(view); top.Children.Add(corner);
+        var top = new Grid();
+        top.Children.Add(new Viewbox { Child = view, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly });
+        top.Children.Add(corner);
+        pet = Pill("bond.pet", Pet); pet.HorizontalAlignment = HorizontalAlignment.Left; pet.VerticalAlignment = VerticalAlignment.Bottom;
+        pet.Cursor = Cursors.Hand; top.Children.Add(pet);
         var wrap = new Rows { Margin = new Thickness(0, 12, 0, 0) };
         foreach (Act a in Enum.GetValues(typeof(Act))) { var b = Pill("move." + a, () => { Play(a); model.Sound(a); }); b.Margin = new Thickness(3); moves[a] = b; wrap.Children.Add(b); }
-        var left = new StackPanel(); left.Children.Add(top); left.Children.Add(wrap);
+        var left = new DockPanel(); var meter = BondMeter();
+        DockPanel.SetDock(meter, Dock.Top); DockPanel.SetDock(wrap, Dock.Bottom);
+        left.Children.Add(meter); left.Children.Add(wrap); left.Children.Add(top);
 
         // Style and cursor settings
         var row = new UniformGrid { Rows = 1, Margin = new Thickness(-3, 0, -3, 8) };
@@ -114,10 +123,18 @@ sealed class Studio : Window
         var foot = new StackPanel(); foot.Children.Add(bar); foot.Children.Add(shelf);
 
         var all = new DockPanel(); DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); all.Children.Add(head); all.Children.Add(foot); all.Children.Add(mid); Content = all;
+        // On small displays and at high system zoom the work area may be smaller
+        // than the designed minimum. Keep the shelf and all actions in reach.
+        SizeChanged += (o, e) =>
+        {
+            double fit = Math.Max(.25, Math.Min(1, Math.Min((ActualWidth - 20) / 890, (ActualHeight - 44) / 656)));
+            all.LayoutTransform = fit < 1 ? new ScaleTransform(fit, fit) : Transform.Identity;
+        };
         sign.Tick += (o, e) => { sign.Stop(); Icon = Source(Still.AppIcon(model.Current, 128)); };       // the taskbar icon follows once things settle
         Speak(); Play(Act.idle); Tab(tab); Refresh();
         model.Changed += Refresh; model.Toggled += Refresh; model.Spoke += Speak; CompositionTarget.Rendering += Tick;
-        Closed += (o, e) => { model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; sign.Stop(); talk.IsOpen = false; canvas?.Dispose(); model.Save(); };
+        model.bond.Changed += OnBondChanged; model.bond.Reacted += OnReaction;
+        Closed += (o, e) => { closed = true; model.bond.Changed -= OnBondChanged; model.bond.Reacted -= OnReaction; model.Changed -= Refresh; model.Toggled -= Refresh; model.Spoke -= Speak; CompositionTarget.Rendering -= Tick; sign.Stop(); talk.IsOpen = false; canvas?.Dispose(); model.Save(); };
     }
 
     static string L(string key, params string[] fill) => Lang.L(key, fill);
@@ -179,24 +196,25 @@ sealed class Studio : Window
         var d = new Microsoft.Win32.SaveFileDialog { FileName = "my-language.json", Filter = "JSON|*.json" }; if (d.ShowDialog(this) != true) return;
         Try(() => { System.IO.File.WriteAllText(d.FileName, Lang.Template()); System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + d.FileName + "\""); Tell(L("language.created")); });
     }
-    void Play(Act a) { act = a; Colours(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); }
+    void Play(Act a) { motion.Reset(); act = a; Colours(); if (a == Act.play) anim.toys = Toys.Read(model.set.toy); anim.play(a, true); }
     /// The chosen design colours the whole window.
     void Colours()
     {
         Background = Page; turn.Foreground = Soft;
         foreach (var p in pills) { bool on = p == moves[act] || bones && p == bone; p.Background = on ? Gold : Card; p.Foreground = on ? Ink : Dark; }
     }
-    void Tab(int i) { tab = i; form = ""; Fill(); panel.ScrollToTop(); }
+    void Tab(int i) { careOpen = false; tab = i; form = ""; Fill(); panel.ScrollToTop(); }
 
     void Tick(object o, EventArgs e)
     {
         var now = ((RenderingEventArgs)e).RenderingTime; if (now == last || WindowState == WindowState.Minimized) return;
         float dt = last == TimeSpan.Zero ? 1 / 60f : M.clamp((float)(now - last).TotalSeconds, 0.001f, 0.05f); last = now;
-        anim.gait = act == Act.run ? 2.7f : 1.5f; anim.step(dt);
+        anim.gait = act == Act.run ? 2.7f : 1.5f; anim.step(dt); motion.Step(dt);
+        if (now >= nextBondCheck) { nextBondCheck = now + TimeSpan.FromSeconds(20); if (meterDay != DateTime.Today) UpdateBond(); }
         if (act.Duration() != null && anim.finished) Play(Act.idle);
         double z = 436 / 240.0 * VisualTreeHelper.GetDpi(this).DpiScaleX; int w = (int)(240 * z), h = (int)(220 * z);
         if (canvas == null || canvas.w != w) { canvas?.Dispose(); canvas = new Surface(w, h); frame = new WriteableBitmap(w, h, 96, 96, PixelFormats.Pbgra32, null); stage.Source = frame; }
-        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones);
+        Still.Live(canvas, anim, model.Current, (float)z, 0, 0, bones, motion: motion);
         Native.GdiFlush(); frame.WritePixels(new Int32Rect(0, 0, w, h), canvas.bits, w * h * 4, w * 4);
     }
 
@@ -236,7 +254,7 @@ sealed class Studio : Window
             }
             on?.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (on.IsDescendantOf(shelf)) on.BringIntoView(); }));
         }
-        Fill();
+        UpdateBond(); Fill();
     }
     void AskDelete()
     {
@@ -249,14 +267,19 @@ sealed class Studio : Window
     void Fill()
     {
         var s = model.Current;
-        bool pic = s.animal == Animal.picture; int open = pic && tab > 0 && tab < 4 ? 0 : tab; card.Background = Toy.B(Toy.Card(model));
+        bool pic = s.animal == Animal.picture; int open = careOpen ? -1 : pic && tab > 0 && tab < 4 ? 0 : tab; card.Background = Toy.B(Toy.Card(model));
+        UpdateBell();
         for (int i = 0; i < tabs.Length; i++) { var b = (Border)tabs[i].Content; b.Background = Toy.B(i == open ? Toy.Accent(model) : Toy.Card(model)); b.Child.InvalidateVisual(); tabs[i].Visibility = pic && i > 0 && i < 4 ? Visibility.Collapsed : Visibility.Visible; AutomationProperties.SetName(tabs[i], L(Names[i, 0])); AutomationProperties.SetItemStatus(tabs[i], i == open ? L("state.on") : ""); }
-        string need = open == 5 ? "cursor " + model.set.look : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none}";
+        string need = careOpen ? "care " + model.set.look : open == 5 ? "cursor " + model.set.look : $"{open} {model.set.look} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none}";
         if (need != form)
         {
             string was = Keyboard.FocusedElement is FrameworkElement k && side.IsAncestorOf(k) ? AutomationProperties.GetName(k) : ""; form = need; side.Children.Clear(); updates.Clear();
-            side.Children.Add(new TextBlock { Text = L(Names[open, 0]), FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10) });
-            if (open == 5) CursorForm(); else StyleForm(s, open);
+            if (careOpen) CareForm();
+            else
+            {
+                side.Children.Add(new TextBlock { Text = L(Names[open, 0]), FontSize = 15, FontWeight = FontWeights.Bold, Margin = new Thickness(0, 0, 0, 10) });
+                if (open == 5) CursorForm(); else StyleForm(s, open);
+            }
             if (was != "") Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => Inside(side).FirstOrDefault(x => x.Focusable && AutomationProperties.GetName(x) == was)?.Focus()));
         }
         filling = true; foreach (var u in updates) u(s); filling = false;

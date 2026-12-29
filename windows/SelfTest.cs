@@ -18,6 +18,33 @@ static class SelfTest
     static Follower Fresh() { var f = new Follower { size = 0.72 }; f.jump(new P2(500, 500)); Go(1.5, f, (t, i) => At(500, 500)); return f; }
     static List<Act> Cues(double secs, Func<double, int, MouseSample> g) { var f = Fresh(); var l = new List<Act>(); for (int i = 0; i < (int)(secs * 60); i++) { f.step(1 / 60.0, g(i / 60.0, i)); if (f.cue is Act a) l.Add(a); } return l; }
 
+    public static bool BondTest(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        string file = Path.Combine(dir, "bond.txt");
+        void Record(string name, bool success) { Check(name, success); File.WriteAllText(file, log.ToString()); }
+        BondTests.Run(Record);
+        MotionTests.Run(dir, Record);
+        Lang.Use("zh-Hans");
+        const string phrase = "喵～主人，这么晚了，要注意早点休息吖。";
+        var area = new Rectangle(-1920, -120, 1920, 1080);
+        foreach (var dpi in new[] { 1f, 1.5f, 2f })
+        {
+            var size = SpeechBubble.Measure(phrase, dpi);
+            var top = SpeechBubble.Place(area, new Point(-1915, -110), dpi, size, out bool under);
+            var bottom = SpeechBubble.Place(area, new Point(-1, 940), dpi, size, out bool above);
+            Record("speech follows display bounds, scale " + dpi, area.Contains(top) && area.Contains(bottom) && under && !above);
+            using (var image = new Bitmap(size.Width, size.Height))
+            using (var g = Graphics.FromImage(image))
+            {
+                SpeechBubble.Draw(g, size, dpi, false, phrase);
+                image.Save(Path.Combine(dir, "speech-" + (int)(100*dpi) + ".png"), ImageFormat.Png);
+            }
+        }
+        StudioBondTests.Run(dir, Record);
+        return ok;
+    }
+
     public static bool Logic(string path)
     {
         var f = Fresh(); Check("settles to idle", f.anim.act == Act.idle, f.anim.act);
@@ -126,7 +153,17 @@ static class SelfTest
         Check("stands at the real pointer", M.hypot(o.follower.pos.x - at.x / S, o.follower.pos.y + at.y / S) < 45, $"{o.follower.pos.x:0},{o.follower.pos.y:0} pointer {at.x},{at.y}"); Shot(Path.Combine(dir, "live.png"));
         Send(0, 0, 0, 0x8); Send(0, 0, 0, 0x10); Thread.Sleep(600); Check("hears a right click", Saw(Act.rightPaw));
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
-        o.ToggleYarn(); Thread.Sleep(500); Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
+        int baseline = model.bond.Status.Total;
+        Check("raw right click and wheel increased bond", baseline >= 2);
+        o.ToggleYarn(); Thread.Sleep(500);
+        Check("a live toss earns two points", model.bond.Status.Total == baseline + 2);
+        Check("throws the yarn", o.HasYarn && o.failed == null); Shot(Path.Combine(dir, "yarn.png")); o.ToggleYarn(); Thread.Sleep(300); Check("puts the yarn away", !o.HasYarn);
+        Check("putting yarn away earns nothing", model.bond.Status.Total == baseline + 2);
+        model.Speak("zh-Hans"); model.bond.PreviewCare("water"); Thread.Sleep(550);
+        Shot(Path.Combine(dir, "live-care.png"));
+        model.bond.Pet(); Thread.Sleep(450);
+        Check("live pet earns three points", model.bond.Status.Total == baseline + 5);
+        Shot(Path.Combine(dir, "live-pet.png"));
         model.set.hidePointer = false; Thread.Sleep(500); Check("shows the arrow when asked", SystemPointer.Fingerprint() == arrow); model.set.hidePointer = true; Thread.Sleep(500);
         // Typing hides everything, but clicks in an administrator program must not be mistaken for typing.
         void Key() { foreach (int up in new[] { 0, 2 }) Native.SendInput(1, new[] { new Native.MOUSEINPUT { type = (IntPtr)1, dx = 0x10, dy = up } }, System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.MOUSEINPUT))); }

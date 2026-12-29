@@ -9,8 +9,16 @@ using Microsoft.Win32;
 static class Store
 {
     /// Tests set CATCURSOR_DIR and get their own settings, so they never touch the real ones.
-    public static readonly string Folder = Environment.GetEnvironmentVariable("CATCURSOR_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Cat Cursor");
-    static Store() { Directory.CreateDirectory(Folder); }
+    const string Name = "Cat Cursor Affinity";
+    public static readonly string Sandbox = Environment.GetEnvironmentVariable("CATCURSOR_DIR");
+    static readonly string Roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+    public static readonly string Folder = Sandbox ?? Path.Combine(Roaming, Name);
+    static Store()
+    {
+        bool first = !Directory.Exists(Folder);
+        Directory.CreateDirectory(Folder);
+        if (first && Sandbox == null) BondImport.From(Path.Combine(Roaming, "Cat Cursor"), Folder);
+    }
     public static void Write(string name, object o)
     {
         string p = Path.Combine(Folder, name), t = p + ".new";
@@ -22,6 +30,7 @@ static class Store
 sealed class Settings
 {
     public string selected = "midnight", language = "", look = "yarn", toy = "yarn";       // no language follows the computer
+    public bool water = true, rest = true, night = true, mood = true;
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;
 }
@@ -29,6 +38,7 @@ sealed class Settings
 sealed class Model
 {
     public Settings set = new Settings();
+    public readonly Bond bond;
     /// The chosen design, for drawings that don't know the model.
     public static volatile bool Red = true;
     public static string Accent => Red ? "C23A54" : "E5B437";
@@ -49,10 +59,11 @@ sealed class Model
         try { if (File.Exists(l)) custom.AddRange(js.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText(l)).Select(Style.FromJson)); }
         catch (Exception e) when (!(e is OutOfMemoryException)) { custom.Clear(); try { File.Copy(l, Path.Combine(Store.Folder, "styles-unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss") + ".json")); } catch (IOException) { } }
         now = Find();
+        bond = new Bond(set, () => Current.id, Store.Folder, purr: () => Sound(Act.purr));
     }
     Style Find() => custom.Concat(Style.Builtins).FirstOrDefault(x => x.id == set.selected) ?? Style.Builtins[0];
     public IEnumerable<Style> All => Style.Builtins.Concat(custom);
-    void Touch() { now = Find(); SaveSoon(); Changed?.Invoke(); }
+    void Touch() { now = Find(); bond.Reset(); SaveSoon(); Changed?.Invoke(); }
     public void Select(string id) { set.selected = id; Touch(); }
 
     /// Changing a built-in style makes a copy first, so the originals always stay.
@@ -60,12 +71,12 @@ sealed class Model
     {
         var old = now; var s = old.Copy(); change(s);
         if (s.Key == old.Key) return;
-        if (s.IsBuiltin) { s.id = NewId(); if (s.name == old.name) s.name = Lang.L("edit.copyName", "name", old.Title); custom.Add(s); set.selected = s.id; }
-        else { int i = custom.FindIndex(x => x.id == s.id); if (i < 0) return; custom[i] = s; }
+        if (s.IsBuiltin) { s.id = NewId(); bond.Inherit(old.id, s.id); if (s.name == old.name) s.name = Lang.L("edit.copyName", "name", old.Title); lock (custom) custom.Add(s); set.selected = s.id; }
+        else lock (custom) { int i = custom.FindIndex(x => x.id == s.id); if (i < 0) return; custom[i] = s; }
         Touch();
     }
     static string NewId() => Guid.NewGuid().ToString().ToUpperInvariant();
-    public void Add(Style s) { custom.Add(s); Select(s.id); }
+    public void Add(Style s) { lock (custom) custom.Add(s); Select(s.id); }
     public void Duplicate() { var s = now.Copy(); s.id = NewId(); s.name = CopyName(now.Title); Add(s); }
     /// "My Fox", and not "My My Fox" for a copy of a copy.
     public static string CopyName(string n)
@@ -74,23 +85,31 @@ sealed class Model
         return (a + b) != "" && n.StartsWith(a, StringComparison.Ordinal) && n.EndsWith(b, StringComparison.Ordinal) && n.Length > a.Length + b.Length ? n : Lang.L("edit.copyName", "name", n);
     }
     public void Speak(string id) { set.language = id; Lang.Use(id); SaveSoon(); Spoke?.Invoke(); }
-    public void Remove(Style s) { custom.RemoveAll(x => x.id == s.id); if (set.selected == s.id) set.selected = "midnight"; Touch(); }
+    public void Remove(Style s)
+    {
+        lock (custom) { if (custom.RemoveAll(x => x.id == s.id) == 0) return; }
+        if (set.selected == s.id) set.selected = "midnight";
+        Touch(); bond.Remove(s.id);
+    }
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 
-    public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; SaveSoon(); Toggled?.Invoke(); }
+    public void Toggle(bool on) { if (set.enabled == on) return; set.enabled = on; bond.Reset(); SaveSoon(); Toggled?.Invoke(); }
     public void Sound(Act a) { if (set.sounds) Sounds.Play(a, now.animal, set.soundVolume); }
 
     public void SaveSoon() { if (saving == null) saving = new Timer(_ => Save()); saving.Change(400, Timeout.Infinite); }
     public void Save()
     {
+        bond.Save();
         lock (custom) try { Store.Write("settings.json", set); Store.Write("styles.json", custom.ToArray().Select(s => s.ToJson()).ToArray()); }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }        // disk full or locked: try again at the next change
     }
 
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    static readonly string RunName = Store.Sandbox == null ? "Cat Cursor Affinity" :
+        "Cat Cursor Affinity Test " + System.Diagnostics.Process.GetCurrentProcess().Id;
     public bool AtLogin
     {
-        get { using (var k = Registry.CurrentUser.OpenSubKey(Run)) return k?.GetValue("Cat Cursor") is string s && s.IndexOf(Program.Exe, StringComparison.OrdinalIgnoreCase) >= 0; }
-        set { using (var k = Registry.CurrentUser.CreateSubKey(Run)) if (value) k.SetValue("Cat Cursor", "\"" + Program.Exe + "\" --background"); else k.DeleteValue("Cat Cursor", false); }
+        get { using (var k = Registry.CurrentUser.OpenSubKey(Run)) return k?.GetValue(RunName) is string s && s.IndexOf(Program.Exe, StringComparison.OrdinalIgnoreCase) >= 0; }
+        set { using (var k = Registry.CurrentUser.CreateSubKey(Run)) if (value) k.SetValue(RunName, "\"" + Program.Exe + "\" --background"); else k.DeleteValue(RunName, false); }
     }
 }

@@ -11,13 +11,33 @@ static class Still
     public static readonly RectangleF Whole = new RectangleF(0, 0, 240, 220);
 
     /// Draws the character as it is right now. (ox, oy) is the canvas point at the bottom left corner of the picture.
-    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
+    public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false, BondMotion motion = null)
     {
         bool pic = s.animal == Animal.picture;
-        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
-        if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
-        if (!pic && !bones && !Effects.Active(a)) return;
-        using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
+        var frame = motion?.Sample(a, s) ?? new BondMotion.Frame { pose = a.pose, heading = a.heading + a.spin, eyes = a.eyes };
+        bool performing = frame.weight > 0;
+        var f = Rig.Build(frame.pose, s, frame.heading, frame.eyes, a.act == Act.loading && !performing ? M.frac(a.time * 1.1f) : -1, a.time);
+        if (pic) to.Clear();
+        else
+        {
+            if (performing)
+            {
+                float k = BondMotion.Camera(f);
+                ox = Rig.OriginX + (ox - Rig.OriginX) / k;
+                oy = Rig.OriginY + (oy - Rig.OriginY) / k;
+                scale *= k;
+            }
+            Renderer.Shared.Draw(f, to, scale, ox, oy);
+        }
+        if (!pic && !bones && !Effects.Active(a) && motion?.Active != true) return;
+        using (var g = Graphics.FromImage(to.bmp))
+        {
+            Effects.Setup(g, to.h, scale, ox, oy);
+            if (pic) Sticker.Draw(g, a, s, frame);
+            if (!performing) Effects.Draw(g, a, f, s, bones && !pic);
+            else if (bones && !pic) Effects.DrawBones(g, f);
+            motion?.Draw(g);
+        }
     }
 
     public static Bitmap Image(Style s, Act act = Act.idle, float t = 0, float heading = -2.3f, float scale = 2, RectangleF? crop = null, float shadow = 1, bool bones = false, Func<Pose, Pose> tweak = null)
@@ -169,7 +189,7 @@ static class Sticker
     /// Draws into y-up canvas units.
     public static void Put(Graphics g, Style s, float x, float y, float w, float h) => Use(s, img => g.DrawImage(img, new[] { new PointF(x, y + h), new PointF(x + w, y + h), new PointF(x, y) }));
 
-    public static void Draw(Graphics g, Animator a, Style s)
+    public static void Draw(Graphics g, Animator a, Style s, BondMotion.Frame frame)
     {
         double t = a.t, T = a.time, w = a.phase * 2 * Math.PI, left = Math.Cos(a.heading) <= 0 ? 1 : -1, x = 0, y = 0, rot = 0, sx = 1, sy = 1;
         switch (a.act)
@@ -187,8 +207,20 @@ static class Sticker
             case Act.play: rot = left * 0.08 + Math.Sin(T * 8) * 0.1; y = Math.Abs(Math.Sin(T * 4)) * 7; sy = 1 + Math.Sin(T * 8) * 0.05; sx = 2 - sy; break;
             default: sy = 1 + Math.Sin(T * 2.4) * 0.025; sx = 2 - sy; break;
         }
+        if (frame.weight > 0)
+        {
+            var pose = frame.pose;
+            float k = frame.weight;
+            x += (pose.head.y * .6 - x) * k;
+            y += (pose.lift - y) * k;
+            rot += (pose.headRoll - rot) * k;
+            // A sticker turns around its own vertical axis, preserving its outline.
+            sx += ((1 - pose.squash) * M.cos(frame.spin) - sx) * k;
+            if (Math.Abs(sx) < .015) sx = sx < 0 ? -.015 : .015;
+            sy += (1 + pose.squash - sy) * k;
+        }
         const float D = 78; bool spin = a.act == Act.roll || a.act == Act.fall; float foot = spin ? 0.5f : s.imageFile == null ? 0.2f : 0.08f;
-        using (var b = new SolidBrush(Color.FromArgb(33, 0, 0, 0))) g.FillEllipse(b, 122 - 28 * (float)sx, 50, 60 * (float)sx, 16);
+        using (var b = new SolidBrush(Color.FromArgb(33, 0, 0, 0))) g.FillEllipse(b, 122 - 28 * Math.Abs((float)sx), 50, 60 * Math.Abs((float)sx), 16);
         var st = g.Save();
         g.TranslateTransform(120 + (float)x, 58 + (float)y + (spin ? D * 0.42f : 0)); g.RotateTransform((float)(rot * 57.29578)); g.ScaleTransform((float)sx, (float)sy);
         Put(g, s, -D / 2, -D * foot, D, D); g.Restore(st);

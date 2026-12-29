@@ -27,6 +27,9 @@ static class Program
         {
             if (After("--sheet") is string sheet) { Still.Sheet(sheet); Toys.Sheet(Path.ChangeExtension(sheet, null) + "-toys.png"); return 0; }
             if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
+            // File-writing diagnostics only run with an explicit test profile.
+            if (After("--bondtest") is string dir && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CATCURSOR_DIR")))
+                return SelfTest.BondTest(dir) ? 0 : 1;
             if (After("--logictest") is string log) return SelfTest.Logic(log) ? 0 : 1;
             if (After("--screentest") is string shots) return SelfTest.Screen(shots) ? 0 : 1;
             if (After("--studiotest") is string win) return SelfTest.StudioTest(win) ? 0 : 1;
@@ -42,9 +45,24 @@ static class Program
 
     static int Run(string[] args)
     {
-        using (var one = new Mutex(true, Id, out bool first)) using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, Id + ".Show"))
+        // Keep the original cursor lock. Two independent guards must never replace
+        // the same system cursor. Only ask our own build to show the affinity panel.
+        using (var one = new Mutex(true, Id, out bool first))
+        using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, Id + ".Affinity.Show", out bool newSignal))
         {
-            if (!first) { show.Set(); return 0; }       // already running: just open its window
+            if (!first)
+            {
+                if (!newSignal) show.Set();
+                else if (!args.Contains("--background"))
+                {
+                    Lang.Use("");
+                    bool zh = Lang.Now.id == "zh-Hans";
+                    MessageBox.Show(zh ? "原版 Cat Cursor 正在运行。请先从任务栏托盘退出原版，再打开亲密版。" :
+                        "Please quit the original Cat Cursor from the notification area, then open Cat Cursor Affinity again.",
+                        "Cat Cursor Affinity", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return 0;
+            }       // already running: just open its window
             AppDomain.CurrentDomain.UnhandledException += (o, e) => SystemPointer.Restore(true);
             AppDomain.CurrentDomain.ProcessExit += (o, e) => SystemPointer.Restore();
             Process.Start(new ProcessStartInfo(Exe, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false });
@@ -88,9 +106,10 @@ sealed class Tray : NativeWindow, IDisposable
     {
         model = m; overlay = o; app = a; CreateHandle(new CreateParams());
         Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
-        icon = new NotifyIcon { Text = "Cat Cursor", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
+        icon = new NotifyIcon { Text = "Cat Cursor Affinity", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
-        icon.ContextMenuStrip.Opening += (s, e) => { Fill(icon.ContextMenuStrip.Items); e.Cancel = false; };
+        icon.ContextMenuStrip.Opening += (s, e) => { overlay.TrayOpen = true; Fill(icon.ContextMenuStrip.Items); e.Cancel = false; };
+        icon.ContextMenuStrip.Closed += (s, e) => overlay.TrayOpen = false;
         Fill(icon.ContextMenuStrip.Items); Draw(); icon.Visible = true; model.Changed += Draw;
     }
     protected override void WndProc(ref Message m) { if (m.Msg == 0x312) model.Toggle(!model.set.enabled); base.WndProc(ref m); }
@@ -104,7 +123,22 @@ sealed class Tray : NativeWindow, IDisposable
     void Fill(ToolStripItemCollection l)
     {
         void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
-        l.Clear();
+        // Release the images owned by the old style picker on each re-open.
+        while (l.Count != 0)
+        {
+            if (l[0] is ToolStripMenuItem old)
+                foreach (ToolStripItem item in old.DropDownItems) item.Image?.Dispose();
+            l[0].Dispose();
+        }
+        bool enabled = model.set.enabled;
+        var status = model.bond.Status;
+        var stage = Lang.L("bond.stage." + Math.Min(status.Level, 5));
+        string progress = $"{status.Total} / {status.Goal}     " + Lang.L("bond.today", "n", status.Today.ToString());
+        l.Add(new ToolStripMenuItem($"♥  {Lang.L("bond.title")}    Lv.{status.Level} · {stage}", null,
+            (sender, e) => OpenStudio()) { ShortcutKeyDisplayString = progress, ToolTipText = Lang.L("bond.help") });
+        Add(Lang.L("bond.pet"), model.bond.Pet, ok: enabled);
+        Add(Lang.L("care.title") + "…", () => { OpenStudio(); studio.OpenCare(); });
+        l.Add(new ToolStripSeparator());
         Add(Lang.L(model.set.enabled ? "menu.off" : "menu.on"), () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
         var styles = new ToolStripMenuItem(Lang.L("menu.style")); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
         foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.Title.Replace("&", "&&"), Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
@@ -119,5 +153,5 @@ sealed class Tray : NativeWindow, IDisposable
         if (studio.WindowState == System.Windows.WindowState.Minimized) studio.WindowState = System.Windows.WindowState.Normal;
         studio.Show(); studio.Activate();
     }
-    public void Dispose() { Native.UnregisterHotKey(Handle, 1); icon.Visible = false; icon.Dispose(); DestroyHandle(); }
+    public void Dispose() { Native.UnregisterHotKey(Handle, 1); model.Changed -= Draw; icon.Visible = false; icon.ContextMenuStrip?.Dispose(); icon.Dispose(); if (handle != IntPtr.Zero) Native.DestroyIcon(handle); DestroyHandle(); }
 }
