@@ -32,6 +32,14 @@ jobs:
           Get-ChildItem out | Format-Table Name, Length
       - name: Package and verify installation
         run: ./Package.ps1
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('shots/setup.png') != ''
+        with:
+          name: packages
+          path: |
+            windows/out/Cat-Cursor-亲密版-1.5.1-Windows-*
+            shots/setup.png
+            shots/installed.txt
       - name: Affinity tests
         if: always() && hashFiles('windows/out/*.exe') != ''
         run: |
@@ -55,7 +63,6 @@ jobs:
           function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor 亲密版.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
           function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(260000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 }; "$($x.flag) took {0:N0} s" -f ($x.p.ExitTime - $x.p.StartTime).TotalSeconds } }
           Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--studiotest' $s))
-
           Done @(, (Go '--screentest' $s))
           Get-ChildItem $s -Recurse -Filter *.txt | Get-Content | Where-Object { $_ }
           if (Test-Path "$env:TEMP/catcursor-error.txt") { Get-Content "$env:TEMP/catcursor-error.txt" }
@@ -76,6 +83,6 @@ jobs:
         with:
           name: windows
           path: |
-            windows/out/Cat-Cursor-亲密版-1.5.1-Windows-*
             shots
             !shots/affinity
+            !shots/setup.png

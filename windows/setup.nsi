@@ -10,6 +10,9 @@ Unicode true
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 
 Name "$(ProductLabel)"
+Caption "安装 Cat Cursor 亲密版"
+UninstallCaption "卸载 Cat Cursor 亲密版"
+SetFont "Microsoft YaHei UI" 9
 OutFile "out\Cat-Cursor-亲密版-1.5.1-Windows-安装版.exe"
 InstallDir "$LOCALAPPDATA\Programs\Cat Cursor Affinity"
 RequestExecutionLevel user
@@ -26,9 +29,13 @@ VIAddVersionKey "LegalCopyright" "Cat Cursor by brocketdesign, affinity edition 
 !define MUI_UNICON "cat.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "out\setup.bmp"
 !define MUI_ABORTWARNING
+!define MUI_WELCOMEPAGE_TITLE "安装 Cat Cursor 亲密版"
 !define MUI_WELCOMEPAGE_TEXT "$(Welcome)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_TITLE "小猫准备好啦"
+!define MUI_FINISHPAGE_TEXT "安装完成。打开后，点击任务栏托盘里的小猫，就能查看亲密度、摸摸头或设置提醒。"
+!define MUI_FINISHPAGE_RUN_TEXT "打开 Cat Cursor 亲密版"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${BIN}"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -36,7 +43,7 @@ VIAddVersionKey "LegalCopyright" "Cat Cursor by brocketdesign, affinity edition 
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 LangString ProductLabel ${LANG_SIMPCHINESE} "Cat Cursor 亲密版"
-LangString Welcome ${LANG_SIMPCHINESE} "让小猫跟着鼠标，慢慢和你熟起来。$\r$\n$\r$\n将为当前用户安装亲密版，并在开始菜单添加快捷方式。安装前，请先从任务栏托盘退出正在运行的 Cat Cursor。$\r$\n$\r$\n安装位置$\r$\n$INSTDIR"
+LangString Welcome ${LANG_SIMPCHINESE} "让小猫跟着鼠标，慢慢和你熟起来。$\r$\n$\r$\n安装前，请先从任务栏托盘退出原版。$\r$\n完成后，你可以从开始菜单打开亲密版。$\r$\n$\r$\n仅为当前用户安装$\r$\n$INSTDIR"
 LangString NeedWin ${LANG_SIMPCHINESE} "需要 Windows 10 或 11，且已安装 .NET Framework 4.8 或更高版本。"
 LangString Busy ${LANG_SIMPCHINESE} "请先从任务栏托盘退出正在运行的 Cat Cursor，再继续。"
 
