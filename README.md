@@ -4,18 +4,14 @@
 
 这是 [ericchan916](https://github.com/ericchan916) 在 [brocketdesign 的 Cat Cursor](https://github.com/brocketdesign/cat-cursor) 基础上二次开发的 **macOS 版**。亲密度、庆祝动作、小脾气与日常提醒是本分支新增的功能。原作的鼠标跟随、造型、自定义装扮、玩具和音效都保留了。
 
-## 在 Mac 上运行
+## [下载亲密版 1.5.1（DMG）](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Affinity-1.5.1-macOS-universal.dmg)
 
-适用于 macOS 14 及以上，支持 Apple 芯片和 Intel。先安装 Xcode 命令行工具，再用终端执行以下命令。
+适用于 **macOS 14 及以上**，Apple 芯片和 Intel Mac 共用一个安装包，无需编译。[备用 ZIP](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Affinity-1.5.1-macOS-universal.zip) · [版本说明与校验文件](https://github.com/ericchan916/cat-cursor/releases/tag/v1.5.1)
 
-```sh
-git clone https://github.com/ericchan916/cat-cursor.git
-cd cat-cursor
-./build.sh
-open "build/Cat Cursor 亲密版.app"
-```
+1. 打开 DMG，把左边的小猫拖到右边的「应用程序」。如果已安装亲密版，请先退出旧版再替换。
+2. 从「应用程序」打开 **Cat Cursor 亲密版**，点菜单栏里的小猫即可查看亲密度。
 
-构建脚本只写入工程的 `build/` 目录。想长期使用，可以把生成的应用拖进「应用程序」。本地构建采用临时签名，未做 Apple 开发者公证。实机测试在 Apple 芯片上完成，Intel 仅验证了编译和签名。
+> **首次打开**　本版使用本地临时签名，未使用 Apple Developer ID 签名，未经过 Apple 公证。若 macOS 提示无法验证开发者，请先核对下载来源和文件。确认信任后，可按 [Apple 官方说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac) 在「系统设置」→「隐私与安全性」中选择「仍要打开」。
 
 如果原版已经在运行，亲密版会询问是否切换。需要切回原版时，从菜单栏的猫耳菜单退出亲密版，再打开原来的 Cat Cursor。快捷键 `⌃⌥⌘C` 可以开关猫咪指针。
 
@@ -61,6 +57,21 @@ open "build/Cat Cursor 亲密版.app"
 首次运行会从原版导入常用设置及自定义外观，之后独立保存。亲密版的应用标识为 `local.catcursor.affinity`，数据位于 `~/Library/Application Support/Cat Cursor Affinity/`。其中 `affinity.json` 仅保存角色编号、累计和当天分数、日期与各类互动上次计分时间，不保存输入内容、点击位置或屏幕画面。仓库不含个人档案、自定义素材或用户设置。
 
 ## 开发与验证
+
+### 自行编译
+
+先安装 Xcode 命令行工具，再在终端执行以下命令。
+
+```sh
+git clone https://github.com/ericchan916/cat-cursor.git
+cd cat-cursor
+./build.sh
+open "build/Cat Cursor 亲密版.app"
+```
+
+构建脚本只写入工程的 `build/` 目录。想长期使用，可以把生成的应用拖进「应用程序」。本地构建采用临时签名，未做 Apple 开发者公证。实机测试在 Apple 芯片上完成，Intel 仅验证了编译和签名。
+
+### 代码与测试
 
 | 相关文件 | 功能 |
 | --- | --- |
