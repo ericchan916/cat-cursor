@@ -1,17 +1,24 @@
 # Cat Cursor 亲密版
 
-小猫还是你的鼠标。用得久了，它会和你越来越熟。连点太多，它还会甩甩爪子，背过身去，过一会儿再偷偷看你。
+**把鼠标换成一只猫。点多了，还得哄它。**
 
-这是 [ericchan916](https://github.com/ericchan916) 在 [brocketdesign 的 Cat Cursor](https://github.com/brocketdesign/cat-cursor) 基础上二次开发的 **Windows 和 macOS 亲密版**。亲密度、庆祝动作、小脾气与日常提醒是本分支新增的功能。原作的鼠标跟随、造型、自定义装扮、玩具和音效都保留了。
+[下载安装](#下载亲密版-151) · [抖音原片](#抖音原片) · [小脾气](#哼不理你了喵) · [怎么升级](#怎么涨亲密度)
+
+![在 Codex 新聊天界面滚动滚轮，小猫绕着图标翻滚，累了就背过身去](docs/demo/codex.gif)
+
+上面这段录自 Codex 的新聊天页。滚轮一转，小猫就跟着打滚。
+
+[ericchan916](https://github.com/ericchan916) 在 [brocketdesign 的 Cat Cursor](https://github.com/brocketdesign/cat-cursor) 基础上做了二次开发，给每只小猫加了亲密度、升级庆祝、小脾气和日常提醒。Windows 和 macOS 都能用。
 
 ## 下载亲密版 1.5.1
 
-| 系统 | 推荐下载 | 其他下载 |
+| 系统 | 推荐 | 备选 |
 | --- | --- | --- |
 | Windows 10 / 11 | **[中文安装版（EXE）](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Affinity-1.5.1-Windows-Setup.exe)** | [中文免安装版（ZIP）](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Affinity-1.5.1-Windows-Portable.zip) |
 | macOS 14 及以上 | **[通用安装包（DMG）](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Affinity-1.5.1-macOS-universal.dmg)** | [应用压缩包（ZIP）](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Affinity-1.5.1-macOS-universal.zip) |
 
-### Windows
+<details>
+<summary><strong>Windows 安装、启动与卸载</strong> · 含未签名提示和文件校验</summary>
 
 如果正使用原版，请先关闭原版的「登录时自动打开」，再右键点击任务栏托盘里的小猫，选择「退出 Cat Cursor」。
 
@@ -26,7 +33,10 @@
 
 安装版可从 Windows「设置」中的应用列表卸载。卸载会保留 `%APPDATA%\Cat Cursor Affinity` 里的亲密度和自定义角色。
 
-### macOS
+</details>
+
+<details>
+<summary><strong>Mac 安装与首次打开</strong> · 含未公证提示和文件校验</summary>
 
 Apple 芯片和 Intel Mac 共用一个安装包。
 
@@ -35,22 +45,85 @@ Apple 芯片和 Intel Mac 共用一个安装包。
 
 本版使用本地临时签名，未使用 Apple Developer ID 签名，未经过 Apple 公证。若提示无法验证开发者，请先核对下载来源和 [Mac SHA-256 校验值](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/SHA256SUMS.txt)。确认信任后，可按 [Apple 官方说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac) 在「系统设置」→「隐私与安全性」中选择「仍要打开」。如系统提示应用已损坏或包含恶意软件，请停止安装。
 
+</details>
+
 [完整发布说明](https://github.com/ericchan916/cat-cursor/releases/tag/v1.5.1) · [Windows 对应源码](https://github.com/ericchan916/cat-cursor/tree/d172f0d28a341069d61479bade5f2db56b94f97a/windows)
+
+## 抖音原片
+
+点封面下载原片。两期都是 1080p、60 帧，带中文旁白和字幕。
+
+**Chan 说科技** · 抖音号 `97451140208` · [放大抖音码](docs/demo/douyin-chan.jpg)
+
+<p align="center">
+  <a href="https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Demo-02-Affinity.mp4"><img width="33%" src="docs/demo/poster-02.png" alt="下载第二集《我的鼠标还得哄》，亲密版演示"></a>
+  <a href="https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Demo-01-Original.mp4"><img width="33%" src="docs/demo/poster-01.jpg" alt="下载第一集《把鼠标换成一只猫》，原作演示"></a>
+  <a href="docs/demo/douyin-chan.jpg"><img width="30%" src="docs/demo/douyin-chan.jpg" alt="点开查看 Chan 说科技的完整抖音码，抖音号 97451140208"></a>
+</p>
+
+- **[第二集 · 我的鼠标还得哄](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Demo-02-Affinity.mp4)**　亲密版，约 56 秒。看它升到二级、闹脾气，最后提醒你早点睡。
+- **[第一集 · 把鼠标换成一只猫](https://github.com/ericchan916/cat-cursor/releases/download/v1.5.1/Cat-Cursor-Demo-01-Original.mp4)**　原作演示，约 54 秒。拖小鱼、玩毛线球、换装扮。片尾二维码指向原作者的仓库。
 
 ## 第一次见面
 
-![Windows 亲密版的中文界面，左上方显示亲密度，右侧可开关和预览猫咪提醒](docs/windows-affinity.png)
+在 Windows 上，左键点任务栏托盘里的小猫。在 Mac 上，点菜单栏里的小猫。打开面板就能看到它的等级、今天涨了多少分、离下一级还差几分。
 
-Windows 点任务栏托盘里的小猫，Mac 点菜单栏里的小猫。亲密度面板显示等级、今日增长和离下一级还差多少分。
+<p align="center">
+  <img width="66%" src="docs/demo/windows-pet.png" alt="Windows 中文面板，点预览区里的三花猫，它头顶冒出一颗爱心">
+  <img width="30%" src="docs/demo/mac-level.png" alt="Mac 菜单里的小猫刚升到 Lv.2 熟悉，举起双爪庆祝">
+</p>
 
-- **摸摸头**　把指针移到 Windows 预览区的大猫或 Mac 菜单右上角的猫咪头像，它会转头看你。点一下，它会蹭过来，或者抬爪和你击掌。
-- **庆祝升级**　从 Lv.2 开始，升级会轮流触发举爪、连跳和转圈。点等级或播放按钮可依次预览，预览不加分。
-- **闹点脾气**　3 秒内点鼠标 10 次，或者在面板里连摸小猫 5 次，小猫就会抱怨、转身、悄悄回头。先让它歇一小会儿，8 秒内再摸一下头就能和好。两次自动触发至少间隔 90 秒。
-- **迎接你回来**　离开电脑至少 10 分钟后回来，等手头操作停下来，它有机会抬爪问好。两次问候至少间隔半小时。
+### 还差三分，摸一下头
 
-点击铃铛打开「猫咪提醒」。点每行文字或播放图标可以先看看效果，最右边的开关分别控制喝水、歇一歇、早点睡、小脾气和问候。
+平时点击、滚动、拖文件都能涨亲密度。把指针移到面板里的大猫身上，它会转头看你。点一下，它会蹭过来，或者抬爪和你击掌。
 
-白天连续使用 45 分钟提醒起身，60 分钟提醒喝水。离开满 3 分钟后重新计时。弹窗会避开拖动、持续输入和菜单操作，正式提醒至少相隔 12 分钟。23 点到次日 5 点只保留一次晚安提醒。每类台词轮换显示，一轮说完再打乱。气泡允许点击穿透，无需系统通知权限。
+<p align="center">
+  <img width="49%" src="docs/demo/level-up.gif" alt="从 97 分摸到 100 分，进度条升到二级，小猫跳起来举爪">
+  <img width="49%" src="docs/demo/celebrate.gif" alt="点等级预览庆祝，小猫连蹦两下，又转了个圈">
+</p>
+
+从 Lv.2 开始，每次升级会轮换举爪、连跳和转圈。想再看一遍，点等级或旁边的播放按钮就行。预览不加分。
+
+### 哼，不理你了喵
+
+3 秒内连点鼠标 10 次，或者在面板里连摸 5 次，它就会甩甩爪子，背过身去。别急，等它偷偷回头。
+
+![猫咪说累了，转过去偷看你。等一会儿再摸头，它又说原谅你了](docs/demo/pout.gif)
+
+让它歇一小会儿，8 秒内再摸一下头就能和好。两次自动触发至少间隔 90 秒。
+
+### 它也会催你去休息
+
+![小猫依次提醒你起来走走、喝口水、早点休息](docs/demo/care.gif)
+
+白天连续使用电脑 45 分钟，它会催你起来走走，满 60 分钟会提醒喝水。23 点到次日 5 点，它只道一次晚安。
+
+点铃铛打开「猫咪提醒」。点文字或播放图标能预览气泡，右边的开关可以单独关掉某一类提醒。
+
+<p align="center">
+  <img width="66%" src="docs/windows-affinity.png" alt="Windows 中文界面，右侧是喝水、歇一歇、早点睡和小脾气与问候的开关">
+  <img width="30%" src="docs/demo/mac-care.png" alt="Mac 菜单点开铃铛后，可以逐条预览和开关猫咪提醒">
+</p>
+
+离开电脑满 3 分钟，久坐和喝水的计时会重新开始。离开至少 10 分钟再回来，等手头操作停下，它还有机会抬爪问好。两次问候至少间隔半小时。
+
+气泡允许点击穿透，无需系统通知权限。提醒会避开拖动、持续输入和菜单操作，两次正式提醒至少相隔 12 分钟。每类台词轮换显示，一轮说完再打乱。
+
+## 拖条小鱼，换顶帽子
+
+原作的装扮、玩具和音效都保留了。左键拖文件，像是小猫在扒拉一条鱼。停下鼠标，它就自己找玩具玩。
+
+<p align="center">
+  <img width="49%" src="docs/demo/drag.gif" alt="小猫把小鱼文件拖进零食文件夹">
+  <img width="49%" src="docs/demo/toys.gif" alt="四只小猫分别玩毛线球、发条老鼠、羽毛和玩具鱼">
+</p>
+
+换个花纹，给兔子也戴上圣诞帽。Mac 版还可以选六种跑动特效。
+
+<p align="center">
+  <img width="49%" src="docs/demo/outfits.gif" alt="自定义角色的毛色、花纹和装扮，展示草莓牛奶猫、薄荷布丁猫、午夜黑兔和圣诞白兔">
+  <img width="49%" src="docs/demo/effects.gif" alt="Mac 版角色跑过时留下闪电、火焰、冰霜、沙尘、暗影或星光">
+</p>
 
 ## 怎么涨亲密度
 
@@ -143,3 +216,7 @@ CATCURSOR_DIR="$(mktemp -d)" "$APP" --check-cadence
 本分支 1.5.1 基于 [brocketdesign/cat-cursor 的 1.4 源码](https://github.com/brocketdesign/cat-cursor/tree/320436985a25f86e9e4518ab54f4dce4d7f83117)。感谢原作者 brocketdesign 和各语言贡献者。沿用上游仓库的音效，图标从内置角色构建生成。Windows 亲密版沿用原版 C# 和 Direct3D 渲染器，源码位于 `windows/`。[原版说明](README.upstream.md)中的下载链接指向上游发行版。
 
 该上游提交未附单独的许可证文件。本分支保留原有署名，未为上游代码与素材另行授予许可。
+
+![第二集片尾，三花和黑白猫各添一根柴，围着篝火取暖](docs/demo/campfire.jpg)
+
+> 开源让我们站在巨人的肩膀上。你添一根柴，我添一根柴，大家就能围在一起取暖。
