@@ -215,7 +215,7 @@ sealed partial class Studio
         updates.Add(s =>
         {
             toggle.IsChecked = get(); toggle.Redraw();
-            show.IsEnabled = settings.enabled; show.Opacity = settings.enabled ? 1 : 0.5;
+            show.IsEnabled = model.set.enabled; show.Opacity = model.set.enabled ? 1 : 0.5;
         });
     }
 }

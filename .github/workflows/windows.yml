@@ -15,9 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Windows build tools
         run: |
-          Get-ChildItem "$env:WINDIR/Fonts" -Name -Include "msyh*","simsun*","msgothic*","YuGoth*" -Recurse
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
-            choco install nsis --no-progress -y
+            choco install nsis --version=3.13.0 --no-progress -y
             if ($LASTEXITCODE) { throw "NSIS install failed" }
           }
       - name: Build
@@ -31,22 +30,29 @@ jobs:
             Copy-Item cat.ico ../shots; dotnet build -c Release -o out -nologo -v q
           }
           Get-ChildItem out | Format-Table Name, Length
-      - name: Prepare UI tests
-        run: |
-          if (!(Test-Path "$env:WINDIR/Fonts/msyh.ttc")) {
-            Write-Output "Checking Windows Chinese font support"
-            Get-ChildItem "$env:WINDIR/Fonts/*" -Include "msyh*","simsun*"
-          }
       - name: Package and verify installation
         run: ./Package.ps1
+      - name: Affinity tests
+        if: always() && hashFiles('windows/out/*.exe') != ''
+        run: |
+          $env:CATCURSOR_DIR = "$pwd\..\settings\affinity"
+          $s = (Resolve-Path ../shots).Path
+          $p = Start-Process "out/Cat Cursor Affinity.exe" -ArgumentList "--bondtest", "`"$s\affinity`"" -PassThru
+          if (!$p.WaitForExit(180000)) { $p.Kill(); throw "Affinity tests timed out" }
+          Get-Content "$s\affinity\bond.txt" -ErrorAction Continue
+          if (Test-Path "$env:TEMP/catcursor-error.txt") { Get-Content "$env:TEMP/catcursor-error.txt" }
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('shots/affinity/*') != ''
+        with:
+          name: affinity
+          path: shots/affinity
       - name: Test
         if: always() && hashFiles('windows/out/*.exe') != ''
         run: |
           $bad = 0; $s = (Resolve-Path ../shots).Path
           function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor Affinity.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
           function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(260000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 }; "$($x.flag) took {0:N0} s" -f ($x.p.ExitTime - $x.p.StartTime).TotalSeconds } }
-          Done @(, (Go '--bondtest' "$s\affinity"))
-          Get-Content "$s\affinity\bond.txt" -ErrorAction Continue
           Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--studiotest' $s))
 
           Done @(, (Go '--screentest' $s))
@@ -70,3 +76,4 @@ jobs:
           path: |
             windows/out/Cat-Cursor-Affinity-1.5.1-Windows-*
             shots
+            !shots/affinity
