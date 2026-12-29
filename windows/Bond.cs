@@ -138,7 +138,13 @@ sealed class Bond
     }
     public void Remove(string id) { lock (gate) if (!string.IsNullOrEmpty(id) && state.profiles.Remove(id)) Mark(); }
     internal static int Day(DateTime t) => t.Year * 10000 + t.Month * 100 + t.Day;
-    static double Seconds(DateTimeOffset t) => (double)t.UtcDateTime.Ticks / TimeSpan.TicksPerSecond;
+    // Keep the same epoch as existing profiles, but split off the whole
+    // seconds first. Casting 6e17 ticks to double rounds a 1 s interval down.
+    static double Seconds(DateTimeOffset t)
+    {
+        long whole = Math.DivRem(t.UtcDateTime.Ticks, TimeSpan.TicksPerSecond, out long fraction);
+        return whole + (double)fraction / TimeSpan.TicksPerSecond;
+    }
     BondStatus Read(string id, DateTimeOffset time) => !string.IsNullOrEmpty(id) && state.profiles.TryGetValue(id, out var r)
         ? new BondStatus(r.total, r.day == Day(time.DateTime) ? r.today : 0) : new BondStatus(0, 0);
     public BondStatus Status { get { lock (gate) return Read(current(), clock()); } }
@@ -191,7 +197,8 @@ sealed class Bond
     }
 
     readonly Queue<double> taps = new Queue<double>(10), pats = new Queue<double>(5);
-    double huffAfter, sulkAt, poutUntil, lastPat, careAt;
+    double huffAfter, sulkAt, poutUntil, lastPat;
+    long careTicks;
     bool moodPreview, pending, dragged;
     double scrollGap = 1;
     void Calm()
@@ -204,7 +211,7 @@ sealed class Bond
         lock (gate)
         {
             Calm(); pending = dragged = false; scrollGap = 1;
-            if (!settings.enabled) { care.Reset(); careAt = 0; }
+            if (!settings.enabled) { care.Reset(); careTicks = 0; }
         }
     }
     void Huff(ref Notice n, DateTimeOffset time, bool sample)
@@ -327,9 +334,10 @@ sealed class Bond
                 sulkAt = 0;
                 Cue(ref n, Reaction.Sulk, time, moodPreview);
             }
-            if (now >= careAt || now < careAt - 1)
+            long ticks = time.UtcDateTime.Ticks;
+            if (ticks - careTicks >= TimeSpan.TicksPerSecond || ticks < careTicks)
             {
-                careAt = now + 1;
+                careTicks = ticks;
                 bool safe = canRemind && !ignored && !n.kind.HasValue && now >= poutUntil &&
                     !mouse.typed && !mouse.left && !mouse.right && !mouse.other && !mouse.busy &&
                     idleSeconds >= 0.6 && idleSeconds < 45;

@@ -11,6 +11,24 @@ $installDir = "$env:LOCALAPPDATA\Programs\Cat Cursor Affinity"
 $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "Cat Cursor Affinity.lnk"
 if ((Test-Path $installDir) -or (Test-Path $lnk)) { throw "Existing installation in test profile" }
 $setup = (Resolve-Path "out\$base-Setup.exe").Path
+# Inspect the actual graphical welcome screen on the disposable Windows runner.
+Add-Type -AssemblyName System.Windows.Forms
+$wizard = Start-Process $setup -PassThru
+try {
+    if (!$wizard.WaitForInputIdle(15000)) { throw "Setup did not display its window" }
+    Start-Sleep -Milliseconds 1250
+    $wizard.Refresh()
+    if (!$wizard.MainWindowHandle) { throw "Missing installer window" }
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $frame = [System.Drawing.Bitmap]::new($area.Width, $area.Height)
+    $graphics = [System.Drawing.Graphics]::FromImage($frame)
+    try {
+        $graphics.CopyFromScreen($area.Location,[System.Drawing.Point]::Empty,$area.Size)
+        $frame.Save("$pwd\..\shots\setup.png",[System.Drawing.Imaging.ImageFormat]::Png)
+    } finally { $graphics.Dispose(); $frame.Dispose() }
+} finally {
+    if (!$wizard.HasExited) { $wizard.Kill(); $wizard.WaitForExit() }
+}
 $portable = Join-Path $env:RUNNER_TEMP "portable"
 Expand-Archive "out\$base-Portable.zip" -DestinationPath $portable
 $expected = (Get-FileHash "out\$exe").Hash

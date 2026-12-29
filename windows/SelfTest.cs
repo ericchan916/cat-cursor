@@ -42,6 +42,10 @@ static class SelfTest
             }
         }
         StudioBondTests.Run(dir, Record);
+        var trayModel = new Model();
+        trayModel.set.sounds = false; trayModel.Speak("zh-Hans"); trayModel.Select("marmalade");
+        using (var tray = new Tray(trayModel, new Overlay(trayModel), System.Windows.Application.Current))
+            tray.CheckMenu(dir, Record);
         return ok;
     }
 

@@ -77,6 +77,20 @@ static class BondTests
         Tick(601, 601); Tick(1, 0, false); Tick(1);
         check("greeting cooldown", actions.Count == 1);
 
+        // The first quiet second may end on an exact frame boundary. A late
+        // poll here loses the return event even though one full second passed.
+        foreach (int hz in new[] { 60, 144 })
+        {
+            bond = Fresh(); Frame(); Tick(605, 605); Tick(1, 0, false);
+            var resumed = now;
+            for (int i = 1; i <= hz; i++)
+            {
+                now = resumed.AddTicks((long)i * TimeSpan.TicksPerSecond / hz);
+                bond.Sample(default, null, Act.idle, false, 1.0 / hz, (double)i / hz, i >= hz * 0.8);
+            }
+            check("one welcome on first quiet second at " + hz + " Hz", actions.SequenceEqual(new[] { Reaction.Welcome }));
+        }
+
         set.mood = false; bond = Fresh(); Frame();
         for (int i = 0; i < 45; i++) Tick(60, safe: false);
         check("busy work defers reminders", actions.Count == 0);

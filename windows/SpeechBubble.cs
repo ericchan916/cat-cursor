@@ -83,7 +83,11 @@ sealed class SpeechBubble : IDisposable
         using (var fmt = Lines())
         {
             g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            var size = g.MeasureString(text, f, (int)(240 * dpi), fmt);
+            // A short sentence stays together. For longer lines use two similar
+            // widths instead of leaving one or two characters on a line alone.
+            float single = g.MeasureString(text, f).Width;
+            float limit = single <= 300 * dpi ? 304 * dpi : Math.Min(300 * dpi, single * .57f);
+            var size = g.MeasureString(text, f, (int)limit, fmt);
             return new Size((int)Math.Ceiling(size.Width + 44 * dpi), (int)Math.Ceiling(Math.Min(80 * dpi, size.Height) + 40 * dpi));
         }
     }

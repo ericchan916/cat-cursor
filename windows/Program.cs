@@ -128,7 +128,7 @@ sealed class Tray : NativeWindow, IDisposable
         {
             if (l[0] is ToolStripMenuItem old)
                 foreach (ToolStripItem item in old.DropDownItems) item.Image?.Dispose();
-            l[0].Dispose();
+            var remove = l[0]; l.RemoveAt(0); remove.Dispose();
         }
         bool enabled = model.set.enabled;
         var status = model.bond.Status;
@@ -146,6 +146,26 @@ sealed class Tray : NativeWindow, IDisposable
         Add(Lang.L(overlay.HasYarn ? "menu.yarnAway" : "menu.yarnThrow"), overlay.ToggleYarn, ok: model.set.enabled);
         Add(Lang.L("menu.sounds"), () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
         Add(Lang.L("menu.customize"), OpenStudio); Add(Lang.L("menu.quit"), app.Shutdown);
+    }
+    internal void CheckMenu(string dir, Action<string, bool> check)
+    {
+        var menu = icon.ContextMenuStrip;
+        int before = model.bond.Status.Total;
+        menu.Show(new Point(70, 70)); Application.DoEvents();
+        check("tray exposes level and score", menu.Visible && menu.Items[0].Text.Contains("Lv.") &&
+              ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString.Contains(before + " / "));
+        menu.Items[1].PerformClick(); menu.Close(); Application.DoEvents();
+        menu.Show(new Point(70, 70)); Application.DoEvents();
+        check("tray pet updates score on reopen", model.bond.Status.Total == before + 3 &&
+              ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString.Contains((before + 3) + " / "));
+        using (var image = new Bitmap(menu.Width, menu.Height))
+        {
+            menu.DrawToBitmap(image, new Rectangle(Point.Empty, menu.Size));
+            image.Save(Path.Combine(dir,"tray.png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        menu.Items[2].PerformClick(); menu.Close(); Application.DoEvents();
+        check("tray opens reminder settings", studio != null && studio.IsVisible);
+        studio?.Close();
     }
     public void OpenStudio()
     {
