@@ -46,11 +46,19 @@ if ((Get-FileHash "$portable\$exe").Hash -ne $expected) { throw "ZIP mismatch" }
 $p = Start-Process $setup -ArgumentList "/S" -Wait -PassThru
 if ($p.ExitCode -or !(Test-Path $lnk)) { throw "Installation failed: $($p.ExitCode)" }
 if ((Get-FileHash "$installDir\$exe").Hash -ne $expected) { throw "Installed file mismatch" }
-$target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
-if ($target -ne "$installDir\$exe") { throw "Broken shortcut" }
+# WScript.Shell can substitute '?' for Chinese names on non-Chinese Windows.
+# Resolve the actual shell link with Explorer and exercise it via ShellExecute.
+$explorer = New-Object -ComObject Shell.Application
+$folder = $explorer.NameSpace([string](Split-Path -Parent $lnk))
+$link = $folder.ParseName([string](Split-Path -Leaf $lnk))
+$target = $link.GetLink.Path
+if ($target -ne "$installDir\$exe") { throw "Broken shortcut: got '$target', expected '$installDir\$exe'" }
+"Start menu target: $target"
 $env:CATCURSOR_DIR = "$env:RUNNER_TEMP\installed-profile"
-$test = Start-Process $target -ArgumentList '--logictest',"`"$pwd\..\shots\installed.txt`"" -Wait -PassThru
-if ($test.ExitCode) { throw "Installed binary failed logic test" }
+$report = Join-Path (Resolve-Path ../shots).Path "installed.txt"
+$test = Start-Process $lnk -Verb Open -ArgumentList '--logictest',("`"" + $report + "`"") -Wait -PassThru
+if ($test.ExitCode -or !(Test-Path $report) -or (Select-String -SimpleMatch "FAIL " -Path $report)) { throw "Start menu launch or installed logic checks failed" }
+"Start menu launch and installed program tests passed"
 $p = Start-Process "$installDir\Uninstall.exe" -ArgumentList "/S" -Wait -PassThru
 if ($p.ExitCode -or (Test-Path "$installDir\$exe") -or (Test-Path $lnk)) { throw "Removal failed" }
 if (!(Test-Path "$env:CATCURSOR_DIR\settings.json")) { throw "Settings lost" }
