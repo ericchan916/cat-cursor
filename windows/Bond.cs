@@ -75,6 +75,7 @@ sealed class Bond
     int preview;
     public event Action<Reaction, int, string> Reacted;
     public event Action Changed;
+    public event Action<string> CareCancelled;
 
     public Bond(Settings settings, Func<string> current, string folder, Func<DateTimeOffset> clock = null, Action purr = null)
     {
@@ -199,7 +200,7 @@ sealed class Bond
     readonly Queue<double> taps = new Queue<double>(10), pats = new Queue<double>(5);
     double huffAfter, sulkAt, poutUntil, lastPat;
     long careTicks;
-    bool moodPreview, pending, dragged;
+    bool moodPreview, pending, pendingRight, dragged;
     double scrollGap = 1;
     void Calm()
     {
@@ -210,7 +211,7 @@ sealed class Bond
     {
         lock (gate)
         {
-            Calm(); pending = dragged = false; scrollGap = 1;
+            Calm(); pending = pendingRight = dragged = false; scrollGap = 1;
             if (!settings.enabled) { care.Reset(); careTicks = 0; }
         }
     }
@@ -276,6 +277,19 @@ sealed class Bond
         }
         Send(n);
     }
+    // A deliberate preview still works while automatic reminders are muted.
+    // Switching mood off explicitly ends the current two-part conversation.
+    public void CancelCare(string key)
+    {
+        switch (key)
+        {
+            case "mood": lock (gate) Calm(); break;
+            case "water": case "rest": case "night": break;
+            default: return;
+        }
+        CareCancelled?.Invoke(key);
+    }
+
     public void PreviewCare(string kind)
     {
         Notice n = default;
@@ -294,6 +308,15 @@ sealed class Bond
         Send(n);
     }
 
+    // Several clicks may arrive in one frame. Only the last held press can
+    // still turn into a drag or open a tray menu on release.
+    static int Completed(int presses, bool held, ref bool waiting)
+    {
+        int count = (waiting ? 1 : 0) + Math.Max(0, Math.Min(10, presses));
+        waiting = held && count > 0;
+        return count - (waiting ? 1 : 0);
+    }
+
     public void Sample(MouseSample mouse, Act? cue, Act action, bool ignored, double dt, double idleSeconds, bool canRemind)
     {
         Notice n = default;
@@ -307,15 +330,14 @@ sealed class Bond
             scrollGap += dt;
             if (ignored)
             {
-                pending = false;
+                pending = pendingRight = false;
                 if (mouse.left) dragged = true;
             }
             else
             {
-                // Keep at most one unfinished press. A drag replaces its click.
-                int downs = (pending ? 1 : 0) + Math.Max(0, Math.Min(10, mouse.leftClicks));
-                pending = mouse.left && downs > 0;
-                int clicks = downs - (pending ? 1 : 0) + Math.Max(0, Math.Min(10, mouse.rightClicks)) + Math.Max(0, Math.Min(10, mouse.otherClicks));
+                int clicks = Completed(mouse.leftClicks, mouse.left, ref pending) +
+                    Completed(mouse.rightClicks, mouse.right, ref pendingRight) +
+                    Math.Max(0, Math.Min(10, mouse.otherClicks));
                 if (pending && action == Act.drag)
                 {
                     pending = false; dragged = true; Credit(ref n, Reward.Drag, time);

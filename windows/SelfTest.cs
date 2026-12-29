@@ -27,6 +27,19 @@ static class SelfTest
         MotionTests.Run(dir, Record);
         Lang.Use("zh-Hans");
         const string phrase = "喵～主人，这么晚了，要注意早点休息吖。";
+        using (var bubble = new SpeechBubble())
+        {
+            bubble.Say(phrase, Reaction.Night);
+            bubble.Cancel("water"); Record("other reminders keep their speech", bubble.Visible);
+            bubble.Cancel("night"); Record("muting hides the active reminder", !bubble.Visible);
+            bubble.Say(phrase, Reaction.Sulk); bubble.Cancel("mood");
+            Record("muting ends a sulk bubble", !bubble.Visible);
+        }
+        var moves = new BondMotion(false);
+        moves.Play(Reaction.Sulk, 1); moves.CancelMood(); moves.Step(.15);
+        Record("muting stops a pout", !moves.Active);
+        moves.Play(Reaction.Jump, 3); moves.CancelMood(); moves.Step(.15);
+        Record("muting preserves celebrations", moves.Active);
         var area = new Rectangle(-1920, -120, 1920, 1080);
         foreach (var dpi in new[] { 1f, 1.5f, 2f })
         {
@@ -155,6 +168,10 @@ static class SelfTest
         bool Saw(Act a) { lock (seen) return seen.Contains(a); }
         for (int i = 0; i < 40; i++) { Move(0.3 + i * 0.01, 0.5); Thread.Sleep(15); } Thread.Sleep(900); Native.GetCursorPos(out var at); Check("simulated mouse moves the pointer", Math.Abs(at.x - 0.69 * area.Width) < 5, at.x); Check("follows the real pointer", Saw(Act.run) || Saw(Act.walk)); double S = Native.Scale(at);
         Check("stands at the real pointer", M.hypot(o.follower.pos.x - at.x / S, o.follower.pos.y + at.y / S) < 45, $"{o.follower.pos.x:0},{o.follower.pos.y:0} pointer {at.x},{at.y}"); Shot(Path.Combine(dir, "live.png"));
+        int beforeTray = model.bond.Status.Total;
+        Send(0, 0, 0, 0x8); Thread.Sleep(75); o.TouchTray(); Thread.Sleep(450);
+        o.TrayOpen = true; Send(0, 0, 0, 0x10); Thread.Sleep(200); o.TrayOpen = false; Thread.Sleep(300);
+        Check("a held right press followed by the tray event earns nothing", model.bond.Status.Total == beforeTray);
         Send(0, 0, 0, 0x8); Send(0, 0, 0, 0x10); Thread.Sleep(600); Check("hears a right click", Saw(Act.rightPaw));
         for (int i = 0; i < 6; i++) { Send(0, 0, -120, 0x800); Thread.Sleep(60); } Thread.Sleep(300); Check("hears scrolling", Saw(Act.roll));
         int baseline = model.bond.Status.Total;

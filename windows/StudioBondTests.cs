@@ -69,19 +69,37 @@ sealed partial class Studio
         check("cursor worker returns without waiting on studio", worker.Join(2000));
         Pump(.12);
         check("studio receives points across threads", scoreText.Text == "5 / 100");
+        var cancelled = new List<string>();
+        model.bond.CareCancelled += cancelled.Add;
         OpenTab(5); Press(bell); Pump(.1);
         var switches = Inside(side).OfType<PlaySwitch>().ToArray();
         var buttons = Inside(side).OfType<System.Windows.Controls.Button>().Where(b => b != backToEditor).ToArray();
         check("four preview rows with separate switches", careOpen && switches.Length == 4 && buttons.Length == 4);
         bool[] Settings() => new[] { model.set.water, model.set.rest, model.set.night, model.set.mood };
         var before = Settings();
+        void SetSwitch(int i, bool enabled) { switches[i].IsChecked = enabled; Press(switches[i]); }
+        check("opening reminders never cancels a preview", cancelled.Count == 0);
         for (int i = 0; i < switches.Length; i++)
         {
-            var toggle = switches[i];
-            toggle.IsChecked = !before[i]; Press(toggle);
+            SetSwitch(i, !before[i]);
             check("only one reminder setting changes " + i, Settings().Select((v, j) => j == i ? v != before[j] : v == before[j]).All(v => v));
-            toggle.IsChecked = before[i]; Press(toggle);
+            SetSwitch(i, before[i]);
         }
+        check("only user switch-off cancels each matching category", cancelled.SequenceEqual(new[] { "water", "rest", "night", "mood" }));
+        model.bond.CareCancelled -= cancelled.Add;
+        motion.Reset(); SetSwitch(3, true);
+        Press(buttons[3]); SetSwitch(3, false); SetSwitch(3, true); Pump(.08);
+        check("muting invalidates even queued mood previews across re-enabling", !motion.Active);
+        Press(buttons[3]); Pump(.1);
+        bool playing = motion.Active;
+        SetSwitch(3, false); motion.Step(.2);
+        check("muting an active pout lets it settle", playing && !motion.Active);
+        reactions.Clear(); Pump(1.7);
+        model.bond.Sample(default, null, Act.idle, true, .02, 0, false);
+        check("muting a mood preview cancels the delayed second line", !reactions.Contains(Reaction.Sulk));
+        SetSwitch(3, true); Press(preview); Pump(.08); SetSwitch(3, false); motion.Step(.2);
+        check("muting mood does not interrupt a celebration", motion.Active);
+        SetSwitch(3, before[3]);
         reactions.Clear();
         foreach (var b in buttons) Press(b);
         check("previews route all four care events without earning points", model.bond.Status.Total == 5 &&

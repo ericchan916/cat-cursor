@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>Cat Cursor Affinity</AssemblyName>
+    <AssemblyName>Cat Cursor 亲密版</AssemblyName>
     <RootNamespace>CatCursor</RootNamespace>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
@@ -16,8 +16,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('cat.ico')">cat.ico</ApplicationIcon>
     <Version>1.5.1</Version>
-    <Product>Cat Cursor Affinity</Product>
-    <AssemblyTitle>Cat Cursor Affinity</AssemblyTitle>
+    <Product>Cat Cursor 亲密版</Product>
+    <AssemblyTitle>Cat Cursor 亲密版</AssemblyTitle>
     <Company>ericchan916 · based on Cat Cursor by brocketdesign</Company>
     <GenerateSupportedRuntime>true</GenerateSupportedRuntime>
   </PropertyGroup>

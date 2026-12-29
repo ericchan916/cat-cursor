@@ -26,7 +26,12 @@ static class Program
         try
         {
             if (After("--sheet") is string sheet) { Still.Sheet(sheet); Toys.Sheet(Path.ChangeExtension(sheet, null) + "-toys.png"); return 0; }
-            if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
+            if (After("--icon") is string icon)
+            {
+                Still.Ico(Style.Builtins[0], icon);
+                if (After("--wizard") is string art) Still.Wizard(art);
+                return 0;
+            }
             // File-writing diagnostics only run with an explicit test profile.
             if (After("--bondtest") is string dir && !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CATCURSOR_DIR")))
                 return SelfTest.BondTest(dir) ? 0 : 1;
@@ -59,7 +64,7 @@ static class Program
                     bool zh = Lang.Now.id == "zh-Hans";
                     MessageBox.Show(zh ? "原版 Cat Cursor 正在运行。请先从任务栏托盘退出原版，再打开亲密版。" :
                         "Please quit the original Cat Cursor from the notification area, then open Cat Cursor Affinity again.",
-                        "Cat Cursor Affinity", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        "Cat Cursor 亲密版", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 return 0;
             }       // already running: just open its window
@@ -106,7 +111,9 @@ sealed class Tray : NativeWindow, IDisposable
     {
         model = m; overlay = o; app = a; CreateHandle(new CreateParams());
         Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
-        icon = new NotifyIcon { Text = "Cat Cursor Affinity", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
+        icon = new NotifyIcon { Text = "Cat Cursor 亲密版", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
+        icon.MouseDown += (s, e) => overlay.TouchTray();
+        icon.MouseUp += (s, e) => overlay.TouchTray();
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
         icon.ContextMenuStrip.Opening += (s, e) => { overlay.TrayOpen = true; Fill(icon.ContextMenuStrip.Items); e.Cancel = false; };
         icon.ContextMenuStrip.Closed += (s, e) => overlay.TrayOpen = false;

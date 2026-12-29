@@ -8,7 +8,8 @@ sealed class SpeechBubble : IDisposable
 {
     Layer layer;
     double left, duration, scale;
-    string line;
+    string line, category;
+    public void Cancel(string key) { if (key == category) Hide(); }
     int width, height;
     bool below;
     public bool Visible => left > 0;
@@ -16,6 +17,8 @@ sealed class SpeechBubble : IDisposable
     public void Say(string text, Reaction cue)
     {
         if (string.IsNullOrWhiteSpace(text)) { Hide(); return; }
+        category = cue == Reaction.Water ? "water" : cue == Reaction.Rest ? "rest" :
+                   cue == Reaction.Night ? "night" : "mood";
         line = text;
         left = duration = cue == Reaction.Tired ? 1.65 : cue == Reaction.Sulk ? 2.5 : 4.0;
         scale = 0;

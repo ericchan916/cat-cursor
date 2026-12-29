@@ -65,7 +65,7 @@ sealed partial class Studio : Window
 
     public Studio(Model m, int firstTab = 0)
     {
-        model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor Affinity"; Background = Page; FontSize = 13; UseLayoutRounding = true;
+        model = m; tab = firstTab; Resources = Look; Title = "Cat Cursor 亲密版"; Background = Page; FontSize = 13; UseLayoutRounding = true;
         var area = SystemParameters.WorkArea;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Width = Math.Min(1010, area.Width); Height = Math.Min(780, area.Height);

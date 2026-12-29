@@ -64,6 +64,15 @@ sealed class Overlay
     int waitingLevel;
     static readonly uint ourProcess = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
 
+    // The shell owns the notification icon. WindowFromPoint alone cannot identify it.
+    int trayTouch;
+    public void TouchTray() => Interlocked.Exchange(ref trayTouch, 1);
+    void CancelCare(string key) => todo.Enqueue(() =>
+    {
+        bubble.Cancel(key);
+        if (key == "mood") motion.CancelMood();
+    });
+
     void React(Reaction cue, int level, string text)
     {
         var id = model.Current.id;
@@ -115,10 +124,12 @@ sealed class Overlay
         bubble = new SpeechBubble(); waiting = null;
         motion.Reset();
         model.bond.Reacted += React;
+        model.bond.CareCancelled += CancelCare;
         try { RunFrames(); }
         finally
         {
             model.bond.Reacted -= React;
+            model.bond.CareCancelled -= CancelCare;
             bubble.Dispose(); bubble = null;
             yarn?.Remove();
             while (todo.TryDequeue(out _)) { }
@@ -182,7 +193,7 @@ sealed class Overlay
                 {
                     if (follower.cue is Act cue) model.Sound(cue);
                     quietKeys = typed && !deaf ? 0 : quietKeys + dt;
-                    if (TrayOpen || lastTray) menuDelay = 0.18;
+                    if (Interlocked.Exchange(ref trayTouch, 0) != 0 || TrayOpen || lastTray) menuDelay = 0.18;
                     lastTray = TrayOpen;
                     menuDelay -= dt;
                     bool interacting = m.left || m.right || m.other || m.leftClicks + m.rightClicks + m.otherClicks != 0 || m.scroll != 0 || follower.cue == Act.purr;

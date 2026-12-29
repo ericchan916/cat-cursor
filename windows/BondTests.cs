@@ -91,6 +91,36 @@ static class BondTests
             check("one welcome on first quiet second at " + hz + " Hz", actions.SequenceEqual(new[] { Reaction.Welcome }));
         }
 
+        bond = Fresh();
+        var rightDown = new MouseSample { right = true, rightClicks = 1 };
+        Frame(rightDown); now = now.AddMilliseconds(500); Frame(new MouseSample { right = true });
+        check("held right press waits for release", bond.Status.Total == 0);
+        Frame(skip: true); Frame();
+        check("tray release cancels a pending right click", bond.Status.Total == 0);
+        Frame(rightDown); bond.Reset(); Frame();
+        check("reset discards an unfinished right press", bond.Status.Total == 0);
+        Frame(rightDown); now = now.AddMilliseconds(500); Frame();
+        check("ordinary held right click pays on release", bond.Status.Total == 1);
+        bond = Fresh();
+        Frame(new MouseSample { right = true, rightClicks = 10 });
+        check("nine completed right taps count while the tenth is held", bond.Status.Total == 1 && actions.Count == 0);
+        Frame();
+        check("right release completes a ten-tap burst exactly once", actions.SequenceEqual(new[] { Reaction.Tired }));
+        bond = Fresh();
+        var cancelled = new List<string>();
+        bond.CareCancelled += cancelled.Add;
+        bond.PreviewCare("mood");
+        Tick(1); set.mood = false; bond.CancelCare("mood"); Tick(0.7);
+        check("muting during a preview cancels its second line", actions.SequenceEqual(new[] { Reaction.Tired }));
+        set.mood = true; bond.Pet();
+        check("muting forgets the pending reconciliation", actions.Last() == Reaction.Pet);
+        actions.Clear();
+        set.mood = false; bond.PreviewCare("mood");
+        bond.CancelCare("water"); bond.CancelCare("rest"); bond.CancelCare("night");
+        Tick(1.7);
+        check("muting other prompts leaves the requested mood preview intact", actions.SequenceEqual(new[] { Reaction.Tired, Reaction.Sulk }));
+        check("only the requested prompt is cancelled", cancelled.SequenceEqual(new[] { "mood", "water", "rest", "night" }));
+
         set.mood = false; bond = Fresh(); Frame();
         for (int i = 0; i < 45; i++) Tick(60, safe: false);
         check("busy work defers reminders", actions.Count == 0);

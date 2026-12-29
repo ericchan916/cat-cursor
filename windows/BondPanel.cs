@@ -20,6 +20,7 @@ sealed partial class Studio
     Button preview, bell, backToEditor;
     Path bellIcon, levelIcon;
     bool careOpen, closed;
+    volatile int moodGeneration;
     TimeSpan nextBondCheck;
     DateTime meterDay;
     string portraitId;
@@ -154,10 +155,17 @@ sealed partial class Studio
     void OnBondChanged() => Dispatcher.BeginInvoke(new Action(() => { if (!closed) UpdateBond(); }));
     void OnReaction(Reaction reaction, int level, string message)
     {
+        // Reminders only have a speech bubble. Do not interrupt the portrait for them.
+        if (reaction == Reaction.Water || reaction == Reaction.Rest || reaction == Reaction.Night) return;
+        bool mood = reaction == Reaction.Tired || reaction == Reaction.Sulk ||
+                    reaction == Reaction.Forgive || reaction == Reaction.Welcome;
+        int generation = moodGeneration;
         var id = model.Current.id;
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (closed || !model.set.enabled || model.Current.id != id || WindowState == WindowState.Minimized) return;
+            // A preview requested after muting is still allowed. Only drop older pending events.
+            if (mood && generation != moodGeneration) return;
             if (act != Act.idle) Play(Act.idle);
             motion.Play(reaction, level);
         }));
@@ -198,7 +206,18 @@ sealed partial class Studio
         string title = L("care." + key), hint = L("care." + key + ".info");
         var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4), MinHeight = 56 };
         var toggle = new PlaySwitch(model, "") { VerticalAlignment = VerticalAlignment.Center, Width = 56, Margin = new Thickness(12, 0, 0, 0) };
-        toggle.Click += (o, e) => { put(toggle.IsChecked == true); model.SaveSoon(); };
+        toggle.Click += (o, e) =>
+        {
+            bool enabled = toggle.IsChecked == true;
+            if (enabled == get()) return;
+            put(enabled);
+            if (!enabled)
+            {
+                model.bond.CancelCare(key);
+                if (key == "mood") { ++moodGeneration; motion.CancelMood(); }
+            }
+            model.SaveSoon();
+        };
         AutomationProperties.SetName(toggle, title); AutomationProperties.SetHelpText(toggle, hint);
         DockPanel.SetDock(toggle, Dock.Right); row.Children.Add(toggle);
         var item = new DockPanel { VerticalAlignment = VerticalAlignment.Center };

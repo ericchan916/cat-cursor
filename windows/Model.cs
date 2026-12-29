@@ -29,7 +29,7 @@ static class Store
 
 sealed class Settings
 {
-    public string selected = "midnight", language = "", look = "yarn", toy = "yarn";       // no language follows the computer
+    public string selected = "midnight", language = "zh-Hans", look = "yarn", toy = "yarn";       // Fresh installs default to Chinese. An imported choice still takes precedence.
     public bool water = true, rest = true, night = true, mood = true;
     public bool enabled = true, hidePointer = true, showDot = true, hideTyping = true, naps = true, sounds = true;
     public double size = 72, opacity = 1, soundVolume = 0.5;

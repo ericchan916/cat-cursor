@@ -24,8 +24,8 @@ jobs:
           dotnet build -c Release -o out -nologo -v q
           if ($LASTEXITCODE) { exit 1 }
           mkdir ../shots, ../settings -Force | Out-Null
-          if (!(Test-Path cat.ico)) {
-            $p = Start-Process "out/Cat Cursor Affinity.exe" -ArgumentList '--icon', 'cat.ico' -Wait -PassThru
+          if (!(Test-Path cat.ico) -or !(Test-Path out/setup.bmp)) {
+            $p = Start-Process "out/Cat Cursor 亲密版.exe" -ArgumentList '--icon', 'cat.ico', '--wizard', 'out/setup.bmp' -Wait -PassThru
             if ($p.ExitCode) { Get-Content "$env:TEMP/catcursor-error.txt"; exit 1 }
             Copy-Item cat.ico ../shots; dotnet build -c Release -o out -nologo -v q
           }
@@ -37,7 +37,8 @@ jobs:
         run: |
           $env:CATCURSOR_DIR = "$pwd\..\settings\affinity"
           $s = (Resolve-Path ../shots).Path
-          $p = Start-Process "out/Cat Cursor Affinity.exe" -ArgumentList "--bondtest", "`"$s\affinity`"" -PassThru
+          $p = Start-Process "out/Cat Cursor 亲密版.exe" -ArgumentList "--bondtest", "`"$s\affinity`"" -PassThru
+          $null = $p.Handle
           if (!$p.WaitForExit(180000)) { $p.Kill(); throw "Affinity tests timed out" }
           Get-Content "$s\affinity\bond.txt" -ErrorAction Continue
           if (Test-Path "$env:TEMP/catcursor-error.txt") { Get-Content "$env:TEMP/catcursor-error.txt" }
@@ -51,7 +52,7 @@ jobs:
         if: always() && hashFiles('windows/out/*.exe') != ''
         run: |
           $bad = 0; $s = (Resolve-Path ../shots).Path
-          function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor Affinity.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
+          function Go($flag, $arg) { $env:CATCURSOR_DIR = "$pwd\..\settings\$($flag.Trim('-'))$(Split-Path $arg -Leaf)"; $p = Start-Process "out/Cat Cursor 亲密版.exe" -ArgumentList $flag, "`"$arg`"" -PassThru; $null = $p.Handle; @{ p = $p; flag = $flag } }
           function Done($l) { foreach ($x in $l) { if (!$x.p.WaitForExit(260000)) { "$($x.flag) hung"; $x.p.Kill(); $script:bad = 1 } elseif ($x.p.ExitCode) { "$($x.flag) returned $($x.p.ExitCode)"; $script:bad = 1 }; "$($x.flag) took {0:N0} s" -f ($x.p.ExitTime - $x.p.StartTime).TotalSeconds } }
           Done @((Go '--logictest' "$s\logic.txt"), (Go '--sheet' "$s\sheet.png"), (Go '--studiotest' $s))
 
@@ -62,18 +63,19 @@ jobs:
           exit $bad
       - name: Verify startup, single instance and recovery
         run: |
-          $e = (Resolve-Path "out/Cat Cursor Affinity.exe").Path; $p = Start-Process $e -PassThru; Start-Sleep 6
+          $e = (Resolve-Path "out/Cat Cursor 亲密版.exe").Path; $p = Start-Process $e -PassThru; Start-Sleep 6
           if ($p.HasExited) { "It closed by itself"; exit 1 }
           "running, memory {0:N0} MB, processor {1:N1} s in 6 s" -f ($p.WorkingSet64 / 1MB), $p.TotalProcessorTime.TotalSeconds
-          "copies: " + (Get-Process 'Cat Cursor Affinity').Count
-          Start-Process $e -Wait; "copies after opening it twice: " + (Get-Process 'Cat Cursor Affinity').Count
-          $p.Kill(); Start-Sleep 2; $left = @(Get-Process 'Cat Cursor Affinity' -ErrorAction SilentlyContinue).Count; "copies after it was killed: $left"
+          if (@(Get-Process 'Cat Cursor 亲密版').Count -ne 2) { throw "Expected just the app and pointer guard" }
+          Start-Process $e -Wait
+          if (@(Get-Process 'Cat Cursor 亲密版').Count -ne 2) { throw "Duplicate instance" }
+          $p.Kill(); Start-Sleep 2; $left = @(Get-Process 'Cat Cursor 亲密版' -ErrorAction SilentlyContinue).Count; "copies after it was killed: $left"
           if ($left) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows
           path: |
-            windows/out/Cat-Cursor-Affinity-1.5.1-Windows-*
+            windows/out/Cat-Cursor-亲密版-1.5.1-Windows-*
             shots
             !shots/affinity

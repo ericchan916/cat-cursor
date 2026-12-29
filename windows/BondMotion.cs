@@ -12,7 +12,11 @@ sealed class BondMotion
     Move move = Move.None;
     float time, duration, settle, turn;
     int level;
-    bool nextPaw, reduced;
+    bool nextPaw, reduced, moodAction;
+    public void CancelMood()
+    {
+        if (moodAction) Interrupt();
+    }
     readonly bool? reduceOverride;
     Frame? last, previous;
     V2 look, target;
@@ -49,6 +53,8 @@ sealed class BondMotion
     {
         bool celebration = reaction == Reaction.Wave || reaction == Reaction.Jump || reaction == Reaction.Spin;
         if (Celebrating && !celebration) return;
+        moodAction = reaction == Reaction.Tired || reaction == Reaction.Sulk ||
+                     reaction == Reaction.Welcome || reaction == Reaction.Forgive;
         bool continuing = move == Move.Pout && reaction == Reaction.Sulk;
         Interrupt();
         reduced = reduceOverride ?? Reduced();

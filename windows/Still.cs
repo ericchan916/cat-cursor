@@ -102,6 +102,32 @@ static class Still
         return b;
     }
 
+    // Match the Windows setup sidebar to the yarn theme using the app's own rig.
+    public static void Wizard(string path)
+    {
+        using (var art = new Bitmap(164, 314, PixelFormat.Format24bppRgb))
+        using (var g = Graphics.FromImage(art))
+        using (var heart = new GraphicsPath())
+        using (var rose = new SolidBrush(Style.Rgb("C43A55")))
+        using (var light = new SolidBrush(Style.Rgb("F7D0C8")))
+        using (var cat = Image(Style.Builtins[0], Act.sit, .4f, -1.85f, 3,
+                  new RectangleF(38, 17, 164, 190), 1, false, p => { p.headRoll = .1f; p.eyeOpen = 1; return p; }))
+        {
+            g.Clear(Style.Rgb("FFF5E7"));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.FillEllipse(light, -66, 206, 296, 234);
+            g.DrawImage(cat, new Rectangle(0, 73, 164, 190));
+            heart.AddBezier(82, 75, 55, 57, 72, 46, 82, 57);
+            heart.AddBezier(82, 57, 92, 46, 109, 57, 82, 75);
+            g.FillPath(rose, heart);
+            g.FillEllipse(light, 43, 73, 6, 6);
+            g.FillEllipse(light, 116, 45, 8, 8);
+            g.Flush(); art.Save(path, ImageFormat.Bmp);
+        }
+    }
+
     /// Writes an .ico with the usual sizes.
     public static void Ico(Style s, string path)
     {
