@@ -1,0 +1,22 @@
+import Foundation
+import CoreGraphics
+class NSWindow {
+  var ignoresMouseEvents = false
+  var contentView: YarnView?
+  func setFrameOrigin(_ p: CGPoint) {}
+  func orderFrontRegardless() {}
+  func orderOut(_ x: Any?) {}
+}
+func overlayWindow(_ r: CGSize, level:Int)->NSWindow { NSWindow() }
+struct NSScreen {
+  static var screens = [NSScreen()]
+  var frame = CGRect(x:0,y:0,width:2000,height:1500)
+  var visibleFrame: CGRect { frame }
+}
+struct NSEvent { static var mouseLocation = CGPoint(x:500,y:500) }
+class YarnView {
+    weak var owner:Yarn?
+    var needsDisplay=false
+    var spin:CGFloat=0
+    init(frame: CGRect) {}
+}

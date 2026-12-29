@@ -4,7 +4,42 @@ import ServiceManagement
 
 final class Model: ObservableObject {
     /// Tests set CATCURSOR_DIR and get their own settings, so they never touch the real ones.
-    private let d = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.catcursor.test")!
+    private let d = LocalProfile.settings
+    let affinity = Affinity(folder: Store.folder)
+    var onAffinity: ((AffinityEvent, Int, Bool) -> Void)?
+
+    let portraitGesture = PassthroughSubject<JoyKind?, Never>()
+    var onPreview: (() -> Void)?
+    var onCarePreview: ((CareKind?) -> Void)?
+    @Published var mutedPrompts: Set<String> {
+        didSet {
+            d.set(Array(mutedPrompts),forKey:"mutedPrompts")
+            let silenced = mutedPrompts.subtracting(oldValue)
+            if !silenced.isEmpty { onCareMuted?(silenced) }
+        }
+    }
+    var onCareMuted: ((Set<String>) -> Void)?
+    var reminders: Set<CareKind> { Set(CareKind.allCases.filter { !mutedPrompts.contains($0.rawValue) }) }
+    var moods: Bool { !mutedPrompts.contains("mood") }
+
+    @discardableResult
+    func reward(_ event: AffinityEvent) -> Int {
+        guard enabled else { return 0 }
+        let id = current.id
+        let previous = affinity.status(for: id)
+        let delta = affinity.earn(event, for: id)
+        // An intentional gesture always gets a response, even during the scoring cooldown.
+        if delta > 0 || event == .pet || event == .yarn {
+            let state = affinity.status(for: id)
+            onAffinity?(event, state.level, previous.level < state.level)
+        }
+        return delta
+    }
+    func petFromMenu() {
+        guard enabled else { return }
+        reward(.pet)
+        sound(.purr)
+    }
     private let file = Store.folder.appendingPathComponent("styles.json")
     @Published var custom: [Style] = [] { didSet { scheduleSave() } }
     @Published var selected: String { didSet { d.set(selected, forKey: "selected"); changed() } }
@@ -26,6 +61,7 @@ final class Model: ObservableObject {
 
     init() {
         d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5])
+        mutedPrompts = Set(d.stringArray(forKey:"mutedPrompts") ?? [])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot"); hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
@@ -44,7 +80,7 @@ final class Model: ObservableObject {
     func edit(_ change: (inout Style) -> Void) {
         var s = current; let old = s; change(&s)
         guard s != old else { return }
-        if s.isBuiltin { s.id = UUID().uuidString; if s.name == old.name { s.name = L("edit.copyName", ["name": old.title]) }; custom.append(s); selected = s.id }
+        if s.isBuiltin { s.id = UUID().uuidString; affinity.inherit(from: old.id, to: s.id); if s.name == old.name { s.name = L("edit.copyName", ["name": old.title]) }; custom.append(s); selected = s.id }
         else if let i = custom.firstIndex(where: { $0.id == s.id }) { custom[i] = s; changed() }
     }
     func add(_ s: Style) { custom.append(s); selected = s.id }
@@ -54,7 +90,7 @@ final class Model: ObservableObject {
         let around = L("edit.copyName").components(separatedBy: "{name}"), a = around.first ?? "", b = around.last ?? ""
         return !(a + b).isEmpty && n.hasPrefix(a) && n.hasSuffix(b) && n.count > a.count + b.count ? n : L("edit.copyName", ["name": n])
     }
-    func remove(_ s: Style) { custom.removeAll { $0.id == s.id }; if selected == s.id { selected = "midnight" } }
+    func remove(_ s: Style) { guard custom.contains(where: { $0.id == s.id }) else { return }; affinity.remove(s.id); custom.removeAll { $0.id == s.id }; if selected == s.id { selected = "midnight" } }
 
     func choosePicture() {
         let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]; p.message = L("picture.pick")

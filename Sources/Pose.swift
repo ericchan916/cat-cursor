@@ -88,6 +88,7 @@ final class Animator {
     var phase: Float = 0             // walk cycle
     var gait: Float = 1.3            // cycles per second, set by the follower
     var held = false                 // button still down: keep the paw on the ground
+    private var releaseSpin: Float = 0
     var rollAngle: Float = 0
     var rollSpeed: Float = 5
     var loudness: Float = 0.7
@@ -110,15 +111,23 @@ final class Animator {
         case (_, .stretch), (_, .wake): motion.squash += 1
         default: break
         }
+        // A click interrupts the move immediately. Let the extra heading
+        // from an unfinished spin unwind separately, without a half-turn pop.
+        if act == .purr || act == .fall { releaseSpin = wrapAngle(spin) }
         act = a; t = 0
         if a == .play { toy = toys.pick }
-        if a == .roll { rollAngle = 0 }
+        if a == .roll { rollAngle = wrapAngle(pose.rollY) }
     }
     func snap() { pose = target(); motion = Pose.still }
-    func seek(_ x: Float) { t = x; toyTime = x; toyShow = act == .play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == .run ? 1 : act == .walk ? 0.45 : 0; snap() }
+    func seek(_ x: Float) { releaseSpin = 0; t = x; toyTime = x; toyShow = act == .play ? 1 : 0; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == .run ? 1 : act == .walk ? 0.45 : 0; snap() }
 
     func step(_ dt: Float) {
         time += dt
+        if releaseSpin != 0 {
+            let delta = min(15 * dt, abs(releaseSpin) * (1 - exp(-20 * dt)))
+            releaseSpin += releaseSpin < 0 ? delta : -delta
+            if abs(releaseSpin) < 0.001 { releaseSpin = 0 }
+        }
         wind += ((act == .run ? 1 : act == .walk || act == .drag ? 0.45 : act == .fall ? 0.7 : 0) - wind) * (1 - exp(-7 * dt))
         let d = act.duration
         // While the button is held, freeze the tap at the moment of contact.
@@ -127,7 +136,7 @@ final class Animator {
         if act == .play { toyTime = t }
         toyShow += ((act == .play ? 1 : 0) - toyShow) * (1 - exp(-(act == .play ? 9 : 16) * dt))
         phase = frac(phase + gait * dt)
-        if act == .roll { rollAngle += rollSpeed * dt }
+        if act == .roll { rollAngle = wrapAngle(rollAngle + rollSpeed * dt) }
         if time > blinkAt + 0.16 { blinkAt = time + .random(in: 1.8...4.5) }
         if time > twitchAt + 0.25 { twitchAt = time + .random(in: 2.5...6) }
         let rate: Float
@@ -163,9 +172,9 @@ final class Animator {
     /// Extra turn on top of the heading (spinning, turning while purring).
     var spin: Float {
         switch act {
-        case .purr: return smooth(t / 2) * 2 * .pi
-        case .fall: return smooth(t / 0.8) * 4 * .pi
-        default: return 0
+        case .purr: return releaseSpin + smooth(t / 2) * 2 * .pi
+        case .fall: return releaseSpin + smooth(t / 0.8) * 4 * .pi
+        default: return releaseSpin
         }
     }
 

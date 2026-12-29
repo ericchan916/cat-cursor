@@ -1,6 +1,7 @@
 import AppKit
 import Metal
 import QuartzCore
+import os
 
 private let shaderSource = """
 #include <metal_stdlib>
@@ -60,6 +61,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     float3 hv = float3(hq, sqrt(max(hh, 0.0)));
     float f = dot(hv, vF), l = dot(hv, vL), uu = dot(hv, vU);
     bool isHead = part == 2 || part == 12;
+    // An upturned muzzle can pass through the face markings when the jaw
+    // opens. Blend both surfaces into the same mask in this frontal view.
+    float raised = max(smoothstep(.0, .4, u.p2.x), smoothstep(-.10, .01, vF.y));
+    float faceBlend = raised * smoothstep(.84, .95, vF.z);
 
     float3 col = u.fur.rgb; float m = 0;
     if (part <= 9 || part == 12) {
@@ -81,7 +86,10 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 4 || part == 6) m = smoothstep(.72, .76, T);
             if (part == 9) m = smoothstep(.74, .76, T);
             if (part == 2 && hh > 0 && f > 0) m = max(smoothstep(.0, .06, .50 - length(float2(l * .95, uu + .52))), smoothstep(0.0, .03, .10 - abs(l) - max(0.0, uu) * .12) * step(uu, .7) * step(-.5, uu) * (u.p3.z == 1 ? 0.0 : 1.0));
-            if (part == 12) m = step(dorsal, .25);
+            if (part == 12) {
+                m = step(dorsal, .25);
+                if (u.p3.z == 1 && hh > 0 && f > 0) m = mix(m, smoothstep(.0, .06, .50 - length(float2(l * .95, uu + .52))), faceBlend);
+            }
         } else if (pat == 3) {
             if (part == 0) m = step(.42, sin(T * 6.5 + 1.2) * .7 + dorsal * .75);
             if (part == 2 && hh > 0) m = step(.0, l * 1.1 + uu * .55 - .28 + .06 * sin(uu * 9));
@@ -102,10 +110,11 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             if (part == 7) m = 0;
         } else if (pat >= 6) {                                                 // hero suit
             if (part <= 1 || (part >= 3 && part <= 7)) m = 1;
-            if (part == 2 && hh > 0 && f > 0) {
+            if ((part == 2 || (part == 12 && pat == 6)) && hh > 0 && f > 0) {
                 float se = aa / u.headC.w;
                 if (pat == 6) m = cover(max(abs(uu - .03) - .27 + .10 * abs(l) - .05 * smoothstep(.12, .0, abs(l)), abs(l) - .93), se * 1.5);   // eye mask
                 else m = 1 - cover(length(float2(l * .92, uu + .62)) - .46, se * 1.5);                       // hood, open around the mouth
+                if (part == 12) m *= faceBlend;
             } else if (part == 2 && pat == 7) m = 1;
             if (part == 2 && pat == 6 && hh > 0 && f <= 0) m = 1 - smoothstep(.08, .12, abs(uu - .03));       // the mask's band goes round
             if (part == 8 && pat == 7) m = 1;
@@ -115,8 +124,19 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             float ac = part == 7 ? 1.0 : (part == 4 || part == 6) ? smoothstep(.70, .74, T) : part == 0 ? 1 - smoothstep(.055, .075, abs(T - .30)) : 0.0;
             col = mix(col, u.acc.rgb, ac);
         }
-        if (u.p3.z == 1 && part == 7 && pat < 6) col = u.inner.rgb;                       // fox socks
-        if (u.p3.z == 3 && part == 12) col = u.fur2.rgb;                       // bear muzzle
+        // The wrist and paw capsules overlap. Both sides of a fox sock need the
+        // same colour even when the wrist wins the depth test mid-turn.
+        if (u.p3.z == 1 && pat < 6) {
+            if (part == 7) col = u.inner.rgb;
+            else if (pat == 2 && (part == 4 || part == 6)) col = mix(u.fur.rgb, u.inner.rgb, m);
+        }
+        if (u.p3.z == 3 && isHead) {
+            if ((pat == 0 || pat == 6) && hh > 0 && f > 0) {
+                float patch = cover(length(float2(l, (uu + .425) * .94)) - .38, aa / u.headC.w);
+                if (part == 12) col = mix(u.fur2.rgb, col, faceBlend);
+                col = mix(col, u.fur2.rgb, patch * faceBlend);
+            } else if (part == 12) col = u.fur2.rgb;
+        }
         if (part == 8 && u.p3.z != 4) {                                        // inside of the ear
             float d = w.info.w > 0 ? dEar : dEar2, low = u.p3.z == 3 ? 1.0 : smoothstep(.12, .5, T);
             col = mix(col, u.inner.rgb, cover(d + 2.9, aa * 2) * smoothstep(.15, .4, vF.z) * low);
@@ -133,6 +153,8 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
     if (part < 8 && !isHead && legZ + 2 > best && dl < 2) col = mix(col, u.line.rgb, cover(abs(dl - .4) - .25, aa) * .55);
 
     // Face
+    bool hasNose = u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4;
+    bool muzzle = u.p3.z == 1 || u.p3.z == 3 || u.p3.z == 4;
     if (isHead && hh > 0 && f > 0) {
         float es = .245 * u.p2.w, ex = .43;
         float2 e = float2(abs(l) - ex, uu - .03) / es; float fw = max(aa / u.headC.w / es * 1.1 / max(.3, abs(f)), .02);
@@ -154,12 +176,23 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
                 float arc = max(abs(length(g) - 1) - .17, -(g.y - .25));
                 float3 ec = dot(abs(u.eye.rgb - u.fur.rgb), float3(1)) > .5 && u.p3.y < .8 ? u.eye.rgb : u.pupil.rgb;
                 if (dot(abs(ec - u.fur.rgb), float3(1)) < .3) ec = u.eye.rgb;
+                // Keep each arc one colour across patches. Tint faint lids toward
+                // the chosen pupil, leaving dark faces and superhero masks alone.
+                if (pat < 4 || pat == 5) {
+                    float3 cheek = pat == 3 ? mix(u.fur.rgb, u.fur2.rgb, .5) : u.fur.rgb;
+                    float3 luma = float3(.30, .59, .11);
+                    float gap = dot(cheek - ec, luma), range = dot(ec - u.pupil.rgb, luma);
+                    if (gap > 0 && range > .05) ec = mix(ec, u.pupil.rgb, clamp((.48 - gap) / range, 0.0, .75));
+                }
                 col = mix(col, ec, cover(arc, fw));
             }
         }
         float fa = aa / u.headC.w * 1.2;
         if (u.p2.x > .03) {                                                     // open mouth
-            float k = u.p2.x; float2 g = float2(l, uu + .42);
+            float k = u.p2.x;
+            // Leave room for the nose above both teeth as the jaw opens.
+            float drop = hasNose ? (muzzle ? .115 : .072) * smoothstep(.08, .92, k) : 0.0;
+            float2 g = float2(l, uu + .42 + drop);
             float mth = max(length(g / float2(.20, .30 * k)) - 1, (g.y - .12 * k) / .2) * .2;
             col = mix(col, float3(.66, .13, .18), cover(mth, fa));
             col = mix(col, float3(.95, .50, .52), cover(max(mth, (length((g + float2(0, .22 * k)) / float2(.13, .12)) - 1) * .12), fa));
@@ -174,7 +207,7 @@ static float4 shade(float2 at, constant U &u, constant Prim *pr) {
             col = mix(col, sc, cover(length(g - c) - .036, fa) * mix(.15, 1.0, on * on) * step(r, .3));
         }
     }
-    if ((u.p2.z > 0 || u.p3.z == 1 || u.p3.z == 4) && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
+    if (hasNose && isHead && vF.z > -.25) { // nose, sits on the muzzle tip
         float reach = u.p3.z == 1 ? 1.34 : (u.p3.z == 4 ? 1.36 : (u.p3.z == 3 ? 1.12 : .97));
         float2 c = u.headC.xy + (vF.xy * reach - vU.xy * (reach > 1.05 ? .24 : .26)) * u.headC.w;
         float2 g = (p - c) / u.headC.w; float3 nc = reach > 1.05 ? float3(.1, .07, .07) : float3(.93, .50, .55);
@@ -203,6 +236,9 @@ final class Renderer {
     let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipe: MTLRenderPipelineState
+    // Long tails plus a cape can exceed Metal's inline constant limit.
+    private let pooledSize = 8 * 1024
+    private let spareBuffers = OSAllocatedUnfairLock(initialState: [MTLBuffer]())
 
     private init() {
         guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { fatalError("Metal is not available on this Mac") }
@@ -216,13 +252,40 @@ final class Renderer {
         } catch { fatalError("Shader: \(error)") }
     }
 
+    private func bind(_ prims: [Prim], to encoder: MTLRenderCommandEncoder, in cb: MTLCommandBuffer) -> Bool {
+        prims.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress, !bytes.isEmpty else { return false }
+            if bytes.count < 4096 {
+                // The encoder copies these bytes into this command's own storage.
+                encoder.setFragmentBytes(base, length: bytes.count, index: 1)
+                return true
+            }
+            if bytes.count > pooledSize {
+                guard bytes.count <= device.maxBufferLength,
+                      let buffer = device.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared) else { return false }
+                encoder.setFragmentBuffer(buffer, offset: 0, index: 1)
+                return true
+            }
+            // Never wait for another view or for the GPU. Allocate on a miss.
+            let spare = spareBuffers.withLockIfAvailable { $0.popLast() } ?? nil
+            guard let buffer = spare ?? device.makeBuffer(length: pooledSize, options: .storageModeShared) else { return false }
+            buffer.contents().copyMemory(from: base, byteCount: bytes.count)
+            encoder.setFragmentBuffer(buffer, offset: 0, index: 1)
+            // Return this exact buffer only after the last GPU read. Limit idle storage.
+            cb.addCompletedHandler { [spareBuffers] _ in
+                _ = spareBuffers.withLockIfAvailable { if $0.count < 6 { $0.append(buffer) } }
+            }
+            return true
+        }
+    }
+
     private func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
         guard let cb = queue.makeCommandBuffer() else { return nil }
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
         guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return nil }
         var u = f.u, prims = f.prims
-        u.view.x = scale; u.view.y = Float(tex.height)
+        u.view.x = scale; u.view.y = Float(tex.height); u.view.z = Float(prims.count)
         if offset != V2() {
             for i in prims.indices {
                 prims[i].a.x -= offset.x; prims[i].a.y -= offset.y; prims[i].b.x -= offset.x; prims[i].b.y -= offset.y
@@ -232,8 +295,7 @@ final class Renderer {
         }
         e.setRenderPipelineState(pipe)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        let buf = device.makeBuffer(bytes: prims, length: MemoryLayout<Prim>.stride * prims.count, options: .storageModeShared)
-        e.setFragmentBuffer(buf, offset: 0, index: 1)
+        guard bind(prims, to: e, in: cb) else { e.endEncoding(); return nil }
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
         return cb

@@ -94,9 +94,9 @@ struct Ball: View {
 /// A ball of yarn that rolls along and leaves a strand behind, which wobbles for a moment.
 private struct Rope: View {
     let f: CGFloat
-    @State private var from = Date.distantPast
-    @State private var push = 0.0
-    @State private var live = false
+    @CursorState private var from = Date.distantPast
+    @CursorState private var push = 0.0
+    @CursorState private var live = false
     @Environment(\.accessibilityReduceMotion) private var calm
     var body: some View {
         TimelineView(.animation(paused: !live)) { now in
@@ -125,7 +125,7 @@ struct PlaySlider: View {
     let label: String, part: Bit, look: Look, style: Style, range: ClosedRange<Double>
     @Binding var value: Double
     var done: (() -> Void)?
-    @State private var grab: CGFloat?
+    @CursorState private var grab: CGFloat?
     @FocusState private var focused: Bool
     private var f: CGFloat { CGFloat(max(0, min(1, (value - range.lowerBound) / (range.upperBound - range.lowerBound)))) }
     private func put(_ x: CGFloat) { value = range.lowerBound + Double(max(0, min(1, x))) * (range.upperBound - range.lowerBound) }
@@ -278,43 +278,57 @@ private struct Ears: Shape {
 struct CatMenu: View {
     @ObservedObject var model: Model
     var yarnOut: Bool, throwYarn: () -> Void, customize: () -> Void, quit: () -> Void
+    @CursorState private var careOpen = false
     static let edge: CGFloat = 18                                  // room for the shadow
     var body: some View {
         let s = model.current, look = model.look, pic = s.animal == .picture, fur = pic ? "F3CB57" : (s.pattern.rawValue >= 6 ? s.fur2 : s.fur), dark = NSColor(hex: fur).luma < 0.55
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(s.title).font(.system(size: 19, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                    HStack(spacing:6) {
+                        Text(s.title).font(.system(size:19,weight:.bold,design:.rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                        Button { careOpen.toggle() } label: {
+                            Image(systemName: careOpen ? "bell.fill" : (model.reminders.isEmpty ? "bell.slash" : "bell"))
+                                .font(.system(size:14,weight:.semibold)).frame(width:26,height:23).contentShape(Rectangle())
+                        }.buttonStyle(.plain).help(L("care.title")).accessibilityLabel(L("care.title"))
+                         .accessibilityAddTraits(careOpen ? .isSelected : [])
+                    }
                     Toggle(isOn: $model.enabled) { Text(L(model.enabled ? "state.on" : "state.off")).font(.system(size: 13, weight: .semibold)) }.toggleStyle(PlayToggle(look: look, style: s, plain: true))
                         .padding(.leading, 11).padding(.trailing, 6).frame(height: 36).background(Capsule().fill(.white)).foregroundStyle(.black).accessibilityLabel("Cat Cursor").help("⌃⌥⌘C")
                 }.foregroundStyle(dark ? .white : .black)
                 Spacer(minLength: 0)
-                Image(nsImage: Thumbs.image(s, 104)).frame(width: 104, height: 100).opacity(model.enabled ? 1 : 0.45).accessibilityHidden(true)
+                AffinityPortrait(style: s, model: model)
             }.padding(.leading, 20).padding(.trailing, 12).padding(.top, Ears.up + 6).padding(.bottom, 4)
 
             VStack(alignment: .leading, spacing: 13) {
-                ScrollViewReader { sc in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(model.custom.reversed() + Style.builtins) { x in
-                                Button { model.selected = x.id } label: { Image(nsImage: Thumbs.image(x)).resizable().frame(width: 50, height: 50).padding(3).background(RoundedRectangle(cornerRadius: 14).fill(x.id == model.selected ? look.accent.opacity(0.4) : .black.opacity(0.05))) }
-                                    .buttonStyle(.plain).id(x.id).help(x.title).accessibilityLabel(x.title).accessibilityAddTraits(x.id == model.selected ? .isSelected : [])
-                            }
-                        }.padding(.horizontal, 16)
-                    }.onAppear { sc.scrollTo(model.selected, anchor: .center) }
-                }
-                Group {
-                    Button(action: throwYarn) {
-                        HStack(spacing: 10) { Ball(color: look == .yarn ? .hex("F3CB57") : Look.yarn.accent, side: 32); Text(L(yarnOut ? "menu.yarnAway" : "menu.yarnThrow")).font(.system(size: 13.5, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading); Spacer(minLength: 0) }
-                            .padding(.horizontal, 12).frame(height: 48).background(RoundedRectangle(cornerRadius: 15).fill(look.accent)).foregroundStyle(look.ink).contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(!model.enabled).opacity(model.enabled ? 1 : 0.45)
-                    PlaySlider(label: L("cursor.size"), part: .size, look: look, style: s, range: 36...150, value: $model.size)
-                    Toggle(isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) })) { Text(L("menu.sounds")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: look, style: s))
-                    HStack(spacing: 8) {
-                        foot(L("menu.customize"), "paintbrush.fill", customize).keyboardShortcut(",", modifiers: .command)
-                        foot(L("menu.quit"), "power", quit).keyboardShortcut("q", modifiers: .command)
+                AffinityMeter(affinity: model.affinity, id: s.id, look: look, model: model).id(s.id)
+                VStack(spacing:13) {
+                    ScrollViewReader { sc in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(model.custom.reversed() + Style.builtins) { x in
+                                    Button { model.selected = x.id } label: { Image(nsImage: Thumbs.image(x)).resizable().frame(width: 50, height: 50).padding(3).background(RoundedRectangle(cornerRadius: 14).fill(x.id == model.selected ? look.accent.opacity(0.4) : .black.opacity(0.05))) }
+                                        .buttonStyle(.plain).id(x.id).help(x.title).accessibilityLabel(x.title).accessibilityAddTraits(x.id == model.selected ? .isSelected : [])
+                                }
+                            }.padding(.horizontal, 16)
+                        }.onAppear { sc.scrollTo(model.selected, anchor: .center) }
                     }
-                }.padding(.horizontal, 16)
+                    Group {
+                        Button(action: throwYarn) {
+                            HStack(spacing: 10) { Ball(color: look == .yarn ? .hex("F3CB57") : Look.yarn.accent, side: 32); Text(L(yarnOut ? "menu.yarnAway" : "menu.yarnThrow")).font(.system(size: 13.5, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading); Spacer(minLength: 0) }
+                                .padding(.horizontal, 12).frame(height: 48).background(RoundedRectangle(cornerRadius: 15).fill(look.accent)).foregroundStyle(look.ink).contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(!model.enabled).opacity(model.enabled ? 1 : 0.45)
+                        PlaySlider(label: L("cursor.size"), part: .size, look: look, style: s, range: 36...150, value: $model.size)
+                        Toggle(isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) })) { Text(L("menu.sounds")).font(.system(size: 12.5, weight: .semibold)) }.toggleStyle(PlayToggle(look: look, style: s))
+                        HStack(spacing: 8) {
+                            foot(L("menu.customize"), "paintbrush.fill", customize).keyboardShortcut(",", modifiers: .command)
+                            foot(L("menu.quit"), "power", quit).keyboardShortcut("q", modifiers: .command)
+                        }
+                    }.padding(.horizontal, 16)
+                }.opacity(careOpen ? 0 : 1).allowsHitTesting(!careOpen).accessibilityHidden(careOpen)
+                .overlay {
+                    if careOpen { CarePane(model:model,back:{ careOpen = false }) }
+                }
             }.padding(.vertical, 14).background(look.card)
         }.frame(width: 300).foregroundStyle(.black).background(Color.hex(fur)).clipShape(Ears())
         .background(Ears().fill(Color.hex(fur)).shadow(color: .black.opacity(0.35), radius: 9, y: 4)).overlay(Ears().stroke(.black.opacity(0.12), lineWidth: 1))
@@ -341,6 +355,11 @@ final class MenuPanel: NSPanel {
         let h = NSHostingView(rootView: v), z = h.fittingSize, at = MenuPanel.place(b), s = MenuPanel.screen(at)
         super.init(contentRect: CGRect(x: max(s.minX - 8, min(s.maxX - z.width + 8, at.midX - z.width / 2)), y: min(at.minY, s.maxY) - z.height + CatMenu.edge - 3, width: z.width, height: z.height), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         self.gone = gone; contentView = h; isOpaque = false; backgroundColor = .clear; hasShadow = false; level = .popUpMenu; isReleasedWhenClosed = false; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        #if AFFINITY_TESTS
+        // A live test drives its own isolated panel. Ignore clicks in unrelated apps
+        // during this sequence. Normal builds and the menu lifecycle test use both monitors.
+        if LocalProfile.sandbox != nil && CommandLine.arguments.contains("--check-affinity-live") { return }
+        #endif
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
         if let m = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in if !at.contains(NSEvent.mouseLocation) { self?.close() } }) { eyes.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self, weak b] e in if let self, e.window !== self, e.window !== b?.window { self.close() }; return e }) { eyes.append(m) }

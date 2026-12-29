@@ -30,22 +30,29 @@ final class CatView: NSView {
         fx.frame = bounds; fx.contentsScale = k
     }
 
-    func render(_ a: Animator, _ s: Style, bones: Bool = false) {
+    func render(_ a: Animator, _ s: Style, bones: Bool = false, joy: JoyPose? = nil) {
         guard bounds.width > 4 else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
         arrange()
-        let f = buildRig(a.pose, style: s, heading: a.heading + a.spin, eyes: a.eyes, spinner: a.act == .loading ? frac(a.time * 1.1) : -1, time: a.time, wind: a.wind)
+        let joy = joy?.fitting(s)
         let pic = s.animal == .picture
         metal.isHidden = pic; sticker.isHidden = !pic; stickerShadow.isHidden = !pic
-        if pic { drawSticker(a, s) } else { Renderer.shared.draw(f, in: metal) }
-        let want = Effects.active(a) || (bones && !pic)
-        if want { fx.paint = { Effects.draw($0, a, f, s, bones: bones && !pic) }; fx.setNeedsDisplay(); fx.displayIfNeeded() }
+        let want = joy == nil && (Effects.active(a) || (bones && !pic))
+        if pic { drawSticker(a, s, joy) }
+        if !pic || want {
+            let f = buildRig(joy?.pose ?? a.pose, style:s, heading:joy?.heading ?? (a.heading + a.spin),
+                             eyes:joy?.eyes ?? a.eyes, spinner:joy == nil && a.act == .loading ? frac(a.time * 1.1) : -1,
+                             time:a.time, wind:a.wind)
+            if !pic { Renderer.shared.draw(f, in:metal) }
+            if want { fx.paint = { Effects.draw($0, a, f, s, bones: bones && !pic) } }
+        }
+        if want { fx.setNeedsDisplay(); fx.displayIfNeeded() }
         else if fxShown { fx.paint = nil; fx.setNeedsDisplay(); fx.displayIfNeeded() }
         fx.zPosition = a.act == .play && sin(a.heading) > 0.1 ? -1 : 1      // a toy on the far side goes behind the cat
         fxShown = want
     }
 
-    private func drawSticker(_ a: Animator, _ s: Style) {
+    private func drawSticker(_ a: Animator, _ s: Style, _ joy: JoyPose?) {
         let u = bounds.width / CGFloat(canvasW), t = CGFloat(a.t), T = CGFloat(a.time), w = CGFloat(a.phase) * 2 * .pi
         let img = Sticker.image(s); if sticker.contents as AnyObject? !== img { sticker.contents = img }
         let left: CGFloat = cos(a.heading) <= 0 ? 1 : -1
@@ -63,6 +70,14 @@ final class CatView: NSView {
         case .loading: rot = sin(T * 3) * 0.15
         case .play: rot = left * 0.08 + sin(T * 8) * 0.1; y = abs(sin(T * 4)) * 7; sy = 1 + sin(T * 8) * 0.05; sx = 2 - sy
         default: sy = 1 + sin(T * 2.4) * 0.025; sx = 2 - sy
+        }
+        if let joy {
+            let p = joy.pose
+            x = CGFloat(p.head.y) * 0.7
+            y = CGFloat(p.lift)
+            rot = CGFloat(p.headRoll) * 0.85 + CGFloat(sin(joy.heading - a.heading)) * 0.25
+            sy = 1 + CGFloat(p.squash) + CGFloat(p.head.z - 58) * 0.006
+            sx = 2 - sy
         }
         let D: CGFloat = 78 * u
         stickerShadow.path = CGPath(ellipseIn: CGRect(x: 122 * u - 28 * u * sx, y: 50 * u, width: 60 * u * sx, height: 16 * u), transform: nil)

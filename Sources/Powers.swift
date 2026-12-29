@@ -23,7 +23,7 @@ final class Powers {
     private var bits: [Bit] = [], arcs: [Arc] = [], trail: [(p: CGPoint, t: Double, on: Bool)] = [], clock = 0.0, owed: CGFloat = 0, nextIdle = 1.5, strands: [[CGFloat]] = [], strandAt = 0.0
     private var kind = Power.none
     var empty: Bool { bits.isEmpty && arcs.isEmpty && !trail.contains { $0.on } }
-    func clear() { bits = []; arcs = []; trail = [] }
+    func clear() { bits.removeAll(keepingCapacity:true); arcs.removeAll(keepingCapacity:true); trail.removeAll(keepingCapacity:true); owed = 0 }
 
     private static func c(_ h: String, _ a: Float = 1) -> SIMD4<Float> { var x = NSColorCache.rgba(h); x.w = a; return x }
     private func r(_ a: CGFloat, _ b: CGFloat) -> CGFloat { .random(in: a...b) }
@@ -71,7 +71,7 @@ final class Powers {
             }
         }
         // Lightning: the path just run, redrawn with new kinks many times a second.
-        if clock - strandAt > 0.045 { strandAt = clock; strands = (0..<4).map { _ in (0..<64).map { _ in r(-1, 1) } } }
+        if power == .lightning && (strands.isEmpty || clock - strandAt > 0.045) { strandAt = clock; strands = (0..<4).map { _ in (0..<64).map { _ in r(-1, 1) } } }
 
         // Tapping lets the power out.
         if let cue, [.leftPaw, .rightPaw, .bothPaws].contains(cue) { burst(paw, k, main, second, big: cue == .bothPaws ? 1.5 : 1, floor: feet.y) }
@@ -126,7 +126,7 @@ final class Powers {
             // Points along the path at even distances, so the kinks are the same size at every speed.
             var path: [(CGPoint, Double)] = [], carry: CGFloat = 0; let gap = 13 * k
             for i in stride(from: trail.count - 1, to: 0, by: -1) where trail[i].on {
-                let a = trail[i].p, b = trail[i - 1].p, l = hypot(b.x - a.x, b.y - a.y); guard l > 0.01, l < 900 else { continue }
+                let a = trail[i].p, b = trail[i - 1].p, l = hypot(b.x - a.x, b.y - a.y); guard l < 900 else { break }; guard l > 0.01 else { continue }
                 while carry <= l, path.count < 62 { let u = carry / l; path.append((CGPoint(x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u), clock - trail[i].t)); carry += gap }
                 carry -= l
             }
@@ -209,24 +209,79 @@ final class SparkRenderer {
         } catch { fatalError("Spark shader: \(error)") }
     }
     /// `view` is the part of the world that the picture shows.
-    func encode(_ s: [Spark], _ view: CGRect, to tex: MTLTexture) -> MTLCommandBuffer? {
+    func encode(_ s: [Spark], _ view: CGRect, to tex: MTLTexture, projection: CGRect? = nil) -> MTLCommandBuffer? {
         let rp = MTLRenderPassDescriptor(); rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0); rp.colorAttachments[0].storeAction = .store
         guard let cb = queue.makeCommandBuffer(), let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return nil }
-        if !s.isEmpty, let b = Renderer.shared.device.makeBuffer(bytes: s, length: MemoryLayout<Spark>.stride * s.count, options: .storageModeShared) {
-            var v = SIMD4<Float>(Float(view.minX), Float(view.minY), Float(view.width), Float(view.height))
-            e.setRenderPipelineState(pipe); e.setVertexBuffer(b, offset: 0, index: 0); e.setVertexBytes(&v, length: 16, index: 1)
+        if !s.isEmpty {
+            // Keep the original screen-space projection and offset the viewport
+            // instead. Local normalization would move a few edge samples.
+            let world = projection ?? view
+            if world != view {
+                let sx = Double(tex.width)/view.width, sy = Double(tex.height)/view.height
+                e.setViewport(MTLViewport(originX:(world.minX-view.minX)*sx,originY:(view.maxY-world.maxY)*sy,
+                                          width:world.width*sx,height:world.height*sy,znear:0,zfar:1))
+            }
+            var v = SIMD4<Float>(Float(world.minX), Float(world.minY), Float(world.width), Float(world.height))
+            e.setRenderPipelineState(pipe)
+            let length = MemoryLayout<Spark>.stride * s.count
+            if length <= 4096 {
+                s.withUnsafeBytes { e.setVertexBytes($0.baseAddress!, length:length, index:0) }
+            } else if let b = Renderer.shared.device.makeBuffer(bytes:s, length:length, options:.storageModeShared) {
+                e.setVertexBuffer(b,offset:0,index:0)
+            } else { e.endEncoding(); return nil }
+            e.setVertexBytes(&v, length: 16, index: 1)
             e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: s.count)
         }
         e.endEncoding(); return cb
     }
-    func draw(_ s: [Spark], _ view: CGRect, in layer: CAMetalLayer) { guard layer.drawableSize.width > 1, let dr = layer.nextDrawable(), let cb = encode(s, view, to: dr.texture) else { return }; cb.present(dr); cb.commit() }
-    func image(_ s: [Spark], _ view: CGRect, scale: CGFloat) -> CGImage? {
+    func draw(_ s: [Spark], _ view: CGRect, in layer: CAMetalLayer, projection:CGRect? = nil) {
+        guard layer.drawableSize.width > 1, let dr = layer.nextDrawable(), let cb = encode(s, view, to:dr.texture, projection:projection) else { return }
+        if layer.presentsWithTransaction {
+            // Publish a moved layer and its new local coordinates together.
+            cb.commit(); cb.waitUntilScheduled(); dr.present()
+        } else { cb.present(dr); cb.commit() }
+    }
+    func image(_ s: [Spark], _ view: CGRect, scale: CGFloat, projection:CGRect? = nil) -> CGImage? {
         let d = Renderer.shared.device, w = Int(view.width * scale), h = Int(view.height * scale), td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
         td.usage = [.renderTarget, .shaderRead]; td.storageMode = d.hasUnifiedMemory ? .shared : .managed
-        guard let t = d.makeTexture(descriptor: td), let cb = encode(s, view, to: t) else { return nil }
+        guard let t = d.makeTexture(descriptor: td), let cb = encode(s, view, to: t, projection:projection) else { return nil }
         if td.storageMode == .managed, let b = cb.makeBlitCommandEncoder() { b.synchronize(resource: t); b.endEncoding() }
         cb.commit(); cb.waitUntilCompleted(); var data = [UInt8](repeating: 0, count: w * h * 4); t.getBytes(&data, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
         return CGDataProvider(data: Data(data) as CFData).flatMap { CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue), provider: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent) }
+    }
+}
+
+/// A persistent, padded Metal surface inside the screen-sized transparent
+/// window. Round in screen points so pixels stay registered on Retina and 1x.
+struct SparkViewport {
+    private(set) var box = CGRect.zero
+    private var smallFrames = 0
+
+    mutating func region(_ sparks:[Spark], in screen:CGRect) -> CGRect? {
+        guard !sparks.isEmpty else { return nil }
+        var x0 = Float.infinity, y0 = Float.infinity, x1 = -Float.infinity, y1 = -Float.infinity
+        for s in sparks {
+            // Match the vertex shader, including both ends of a rotated bolt.
+            let r = max(s.shape.x,s.shape.y)
+            let pad = (s.shape.z == Glow.bolt.rawValue ? 4*r+3 : 1.5*r+2) * 1.415 + 1
+            x0 = min(x0,min(s.ab.x,s.ab.z)-pad); y0 = min(y0,min(s.ab.y,s.ab.w)-pad)
+            x1 = max(x1,max(s.ab.x,s.ab.z)+pad); y1 = max(y1,max(s.ab.y,s.ab.w)+pad)
+        }
+        let need = CGRect(x:CGFloat(x0),y:CGFloat(y0),width:CGFloat(x1-x0),height:CGFloat(y1-y0)).integral.intersection(screen)
+        guard !need.isEmpty else { return nil }
+        func span(_ n:CGFloat,_ limit:CGFloat) -> CGFloat { min(limit,max(256,ceil((n+96)/128)*128)) }
+        var w = span(need.width,screen.width), h = span(need.height,screen.height)
+        let sameScreen = screen.contains(box)
+        if sameScreen && box.width * box.height > 2 * w * h { smallFrames += 1 }
+        else { smallFrames = 0 }
+        if sameScreen && smallFrames < 18 {
+            if box.contains(need) { return box }
+            w = max(w,box.width); h = max(h,box.height)
+        }
+        let x = min(screen.maxX-w,max(screen.minX,round(need.midX-w/2)))
+        let y = min(screen.maxY-h,max(screen.minY,round(need.midY-h/2)))
+        box = CGRect(x:x,y:y,width:w,height:h)
+        return box
     }
 }
 
@@ -239,10 +294,16 @@ final class SparkView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override func hitTest(_ p: NSPoint) -> NSView? { nil }
-    func show(_ s: [Spark], _ view: CGRect) {
-        let k = window?.backingScaleFactor ?? 2, z = CGSize(width: bounds.width * k, height: bounds.height * k)
-        if metal.frame != bounds || metal.drawableSize != z { CATransaction.begin(); CATransaction.setDisableActions(true); metal.frame = bounds; metal.contentsScale = k; metal.drawableSize = z; CATransaction.commit() }
-        SparkRenderer.shared.draw(s, view, in: metal)
+    func show(_ s: [Spark], _ view: CGRect, region: CGRect? = nil) {
+        let area = region ?? view
+        let rect = area.offsetBy(dx:-view.minX,dy:-view.minY)
+        let k = window?.backingScaleFactor ?? 2, z = CGSize(width:area.width*k,height:area.height*k)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        if metal.frame != rect { metal.frame = rect }
+        if metal.drawableSize != z || metal.contentsScale != k { metal.contentsScale = k; metal.drawableSize = z }
+        if region != nil && !metal.presentsWithTransaction { metal.presentsWithTransaction = true }
+        SparkRenderer.shared.draw(s,area,in:metal,projection:view)
+        CATransaction.commit()
     }
 }
 
@@ -251,16 +312,23 @@ final class PowerLayer {
     let powers = Powers()
     private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2000), view = SparkView(frame: .zero)
     private(set) var showing = false
+    private var viewport = SparkViewport()
     init() { win.contentView = view }
     var windowNumber: Int { win.windowNumber }
     func step(_ dt: Double, _ s: Style, _ f: Follower, k: CGFloat, alpha: CGFloat) {
         let a = f.anim, h = CGFloat(a.heading), paw = CGPoint(x: f.pos.x + cos(h) * 33 * k, y: f.pos.y + sin(h) * 33 * 0.42 * k)
         powers.step(dt, s.animal == .picture ? .none : s.power, style: s, feet: f.pos, k: k, act: a.act, cue: f.cue, paw: paw, quiet: alpha < 0.5)
-        if powers.empty { if showing { showing = false; win.orderOut(nil) }; return }
-        guard let scr = NSScreen.screens.first(where: { $0.frame.contains(f.pos) }) ?? (showing ? nil : NSScreen.main) else { return }
+        let sparks = powers.empty || alpha == 0 ? [] : powers.sparks(s,k:k)
+        guard !sparks.isEmpty,
+              let scr = NSScreen.screens.first(where: { $0.frame.contains(f.pos) }) ?? NSScreen.main,
+              let region = viewport.region(sparks,in:scr.frame) else {
+            if showing { showing = false; win.orderOut(nil); viewport = SparkViewport() }
+            return
+        }
         if win.frame != scr.frame { win.setFrame(scr.frame, display: false) }
-        win.alphaValue = alpha; view.show(powers.sparks(s, k: k), scr.frame)
+        if win.alphaValue != alpha { win.alphaValue = alpha }
+        view.show(sparks, scr.frame, region:region)
         if !showing { showing = true; win.orderFrontRegardless() }
     }
-    func hide() { powers.clear(); showing = false; win.orderOut(nil) }
+    func hide() { powers.clear(); viewport = SparkViewport(); showing = false; win.orderOut(nil) }
 }

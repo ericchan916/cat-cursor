@@ -4,3 +4,9 @@ docs/*.mp4
 windows/bin/
 windows/obj/
 windows/out/
+
+# Generated frames, benchmarks and test binaries
+/qa/
+/Tests/*/.run.*
+/Tests/*/check-*
+/Tests/*/test-*

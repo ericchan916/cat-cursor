@@ -1,92 +1,95 @@
-# Cat Cursor
+# Cat Cursor 亲密版
 
-Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.
+小猫还是你的鼠标。用得久了，它会和你越来越熟。连点太多，它还会甩甩爪子，背过身去，过一会儿再偷偷看你。
 
-![Characters running and talking](docs/demo.gif)
+这是 [ericchan916](https://github.com/ericchan916) 在 [brocketdesign 的 Cat Cursor](https://github.com/brocketdesign/cat-cursor) 基础上二次开发的 **macOS 版**。亲密度、庆祝动作、小脾气与日常提醒是本分支新增的功能。原作的鼠标跟随、造型、自定义装扮、玩具和音效都保留了。
 
-**[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
+## 在 Mac 上运行
 
-**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
+适用于 macOS 14 及以上，支持 Apple 芯片和 Intel。先安装 Xcode 命令行工具，再用终端执行以下命令。
 
-[Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
+```sh
+git clone https://github.com/ericchan916/cat-cursor.git
+cd cat-cursor
+./build.sh
+open "build/Cat Cursor 亲密版.app"
+```
 
-## Install on a Mac
+构建脚本只写入工程的 `build/` 目录。想长期使用，可以把生成的应用拖进「应用程序」。本地构建采用临时签名，未做 Apple 开发者公证。实机测试在 Apple 芯片上完成，Intel 仅验证了编译和签名。
 
-1. Download and open the zip, then drag **Cat Cursor** to your Applications folder.
-2. Open it. macOS blocks it the first time, because the app isn't registered with Apple (that needs a paid developer account).
-3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+如果原版已经在运行，亲密版会询问是否切换。需要切回原版时，从菜单栏的猫耳菜单退出亲密版，再打开原来的 Cat Cursor。快捷键 `⌃⌥⌘C` 可以开关猫咪指针。
 
-## Install on Windows
+## 第一次见面
 
-1. Download the zip, right-click it and choose **Extract All**.
-2. Open **Cat Cursor.exe**. Windows shows a blue warning, because the app isn't signed (that needs a paid certificate). Click **More info > Run anyway**.
+点菜单栏里的小猫，名字下方可以看亲密度等级、今日增长和离下一级还差多少分。
 
-There is nothing else to install. The cat's icon sits next to the clock, and Control-Alt-Shift-C turns it on or off. To remove the app, quit it from that icon and delete the file.
+- **摸摸头**　把指针移到菜单右上角的猫咪头像，它会转头看你。点一下，它会蹭过来，或者抬爪和你击掌。
+- **庆祝升级**　从 Lv.2 开始，升级会轮流触发举爪、连跳和转圈。点等级或播放按钮可依次预览，预览不加分。
+- **闹点脾气**　3 秒内点鼠标 10 次，或者在菜单里连摸头像 5 次，小猫就会抱怨、转身、悄悄回头。先让它歇一小会儿，8 秒内再摸一下头就能和好。两次自动触发至少间隔 90 秒。
+- **迎接你回来**　离开电脑至少 10 分钟后回来，等手头操作停下来，它有机会抬爪问好。两次问候至少间隔半小时。
 
-## Turning it off
+点击名字旁的铃铛打开「猫咪提醒」。点每行文字或播放图标可以先看看效果，最右边的开关分别控制喝水、歇一歇、早点睡、小脾气和问候。
 
-The app asks for no permissions and never goes online. On a Mac, to turn the cat off, press Control-Option-Command-C or use its menu bar icon. Quitting brings your normal arrow back.
+白天连续使用 45 分钟提醒起身，60 分钟提醒喝水。离开满 3 分钟后重新计时。弹窗会避开拖动、持续输入和菜单操作，正式提醒至少相隔 12 分钟。23 点到次日 5 点只保留一次晚安提醒。每类台词轮换显示，一轮说完再打乱。气泡允许点击穿透，无需系统通知权限。
 
-## What it does
+## 怎么涨亲密度
 
-![Every reaction](docs/reactions.png)
+| 日常操作 | 每次加分 | 同类计分间隔 |
+| --- | ---: | ---: |
+| 左键、右键或中键点击 | 1 | 60 秒 |
+| 滚动滚轮或触控板 | 1 | 60 秒 |
+| 按住左键拖动 | 2 | 60 秒 |
+| 轻轻左右晃动触发呼噜，或点菜单里的头像 | 3 | 15 秒 |
+| 扔出毛线球，或抓住球再快速甩出 | 2 | 30 秒 |
 
-Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab.
+同一手势只计一次。计分间隔内摸头和扔球仍有回应。切换造型、收球和挂机不加分，关闭猫咪指针会暂停计分。每天重置今日增量，保留累计分数。
 
-It also has a ball of yarn you can throw around the screen (in the same menu).
+| 阶段 | 累计分数 | 摸头和扔球的回应 |
+| --- | ---: | --- |
+| Lv.1 初见 | 0 | 一颗心 |
+| Lv.2 熟悉 | 100 | 两颗心 |
+| Lv.3 信任 | 300 | 增加星光 |
+| Lv.4 亲近 | 700 | 增加爪印 |
+| Lv.5 形影不离 | 1500 | 增加一圈彩色爱心 |
 
-## Toys
+从 Lv.5 起每 1000 分再升一级，沿用第五阶段特效。开启系统的「减少动态效果」会简化反馈。自定义图片沿用贴纸动作。
 
-![Batting yarn, stalking a wind-up mouse, swatting a feather, hugging a plush fish](docs/toys.png)
+## 个人档案
 
-Leave the mouse alone for a few seconds and your cat starts to play. Pick its toy in the **Cursor** tab: a ball of yarn, a wind-up mouse, a feather, a plush fish, a surprise, or nothing.
+每个角色单独计分。编辑内置角色时，新外观继承当前亲密度。直接复制或新建的角色从零开始。
 
-## 12 characters
+首次运行会从原版导入常用设置及自定义外观，之后独立保存。亲密版的应用标识为 `local.catcursor.affinity`，数据位于 `~/Library/Application Support/Cat Cursor Affinity/`。其中 `affinity.json` 仅保存角色编号、累计和当天分数、日期与各类互动上次计分时间，不保存输入内容、点击位置或屏幕画面。仓库不含个人档案、自定义素材或用户设置。
 
-![The built-in characters](docs/characters.png)
+## 开发与验证
 
-## 6 superheroes (Mac only for now)
+| 相关文件 | 功能 |
+| --- | --- |
+| `Sources/Affinity*.swift` | 积分、输入识别、菜单进度与升级特效 |
+| `Sources/Joy*.swift`、`Sources/PortraitMotion.swift` | 姿势、动作衔接、头像跟随与互动记忆 |
+| `Sources/Care*.swift` | 提醒调度、气泡与设置 |
+| `Sources/LocalProfile.swift` | 导入原版配置、独立存档 |
 
-![Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound](docs/heroes.png)
+构建后可在仓库根目录运行测试。使用空目录隔离测试存档。
 
-Move fast or click to see their powers: lightning, fire, ice, earthquakes, shadow smoke and stars. They're at the end of the **Styles** row. You can also give a cape, a hero suit or a power to your own characters.
+```sh
+python3 Languages/check.py
+for test in Tests/*/test.sh Tests/joy/run.sh; do "$test" || exit 1; done
+CATCURSOR_DIR="$(mktemp -d)" "./build/Cat Cursor 亲密版.app/Contents/MacOS/CatCursorAffinity" --logictest
+```
 
-[Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
+调试构建支持菜单、特效和刷新节奏的实机检查。以下命令会短暂显示测试用的原生菜单、猫咪与特效。运行时请暂时避免操作菜单。
 
-## Your language
+```sh
+./build.sh --debug
+APP="./build/Cat Cursor 亲密版.app/Contents/MacOS/CatCursorAffinity"
+CATCURSOR_DIR="$(mktemp -d)" "$APP" --check-affinity
+CATCURSOR_DIR="$(mktemp -d)" "$APP" --check-affinity-live
+CATCURSOR_DIR="$(mktemp -d)" "$APP" --check-trails
+CATCURSOR_DIR="$(mktemp -d)" "$APP" --check-cadence
+```
 
-![The language picker, where every language has its own meow](docs/languages.png)
+## 署名与来源
 
-English, 简体中文, Français, 日本語 and Español. The app follows your computer, and the speech bubble at the top of its window changes it.
+本分支 1.5.1 基于 [brocketdesign/cat-cursor 的 1.4 源码](https://github.com/brocketdesign/cat-cursor/tree/320436985a25f86e9e4518ab54f4dce4d7f83117)。感谢原作者 brocketdesign 和各语言贡献者。沿用上游仓库的音效，图标从内置角色构建生成。原版 Windows 源码保留在 `windows/`，尚未移植亲密版功能。[原版说明](README.upstream.md)中的下载链接指向上游发行版。
 
-Yours isn't there? Click the speech bubble, then **Create a language…**. You get a small text file to translate, and **Add a language…** puts it in the app right away. To share it with everyone, see [how to translate](Languages/README.md).
-
-## Make your own
-
-Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or your own picture, or press **Surprise me**. The app's icons change to match.
-
-The settings come in two designs, red yarn and golden cat parts. Switch between them at the top of the window.
-
-![The settings in both designs](docs/make-your-own.png)
-
-## Build it yourself
-
-`./build.sh` builds the app, zips it and installs it in `~/Applications`. It needs Xcode's command line tools and nothing else.
-
-| File | What's in it |
-|---|---|
-| `Pose.swift` | The moves |
-| `Rig.swift` | The bones |
-| `Renderer.swift` | The GPU drawing |
-| `Follower.swift` | Reactions to the mouse |
-| `Style.swift` | The built-in characters |
-| `Powers.swift` | The superheroes' powers |
-| `Toys.swift` | The toys, and how they are played with |
-| `Play.swift` | The two designs of the settings, and the Mac menu |
-| `Lang.swift` | Languages, with one file each in `Languages/` |
-
-The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
-
-On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
-
-Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.
+该上游提交未附单独的许可证文件。本分支保留原有署名，未为上游代码与素材另行授予许可。

@@ -123,8 +123,11 @@ func buildRig(_ pose: Pose, style s: Style, heading: Float, eyes: EyeMode, spinn
     var tailBones = [flat(pose.hip), flat(tp)]
     let short = s.animal == .bunny || s.animal == .bear
     if short {
-        let n = pose.hip + V3(-hr * 0.95, 0, 4)
-        add(n, 7 * s.tail, n + V3(-1, 0, 1), 7 * s.tail, s.animal == .bunny ? .white : .tail, k: 1)
+        // A short tail sits underneath the cape, even when the animal turns its back.
+        if s.accessory != .cape {
+            let n = pose.hip + V3(-hr * 0.95, 0, 4)
+            add(n,7 * s.tail,n + V3(-1,0,1),7 * s.tail,s.animal == .bunny ? .white : .tail,k:1)
+        }
     } else {
         let n = 18, seg = 60 * s.tail * (1 - pose.tuck * 0.55) / Float(n)
         for i in 0..<n {
